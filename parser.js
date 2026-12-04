@@ -1,12 +1,10 @@
-/* parser.js — ORBİS "İstif Ebat Listesi" PDF ayrıştırıcı (v2.0)
+/* parser.js — ORBİS "İstif Ebat Listesi" PDF ayrıştırıcı (v2.1)
  * - Satır ayrıştırma, birleşik sütun hacim doğrulama (π/4 · d² · L · n)
- * - Üst bilgi çıkarımı (Tarih, İşletme/Depo, Ağaç/Emval Türü, Genel Toplam)
- * - Çap ve Boy sınıf dağılım analizi
+ * - PDF metin sırasından bağımsız Tarih ve "Cinsi - Nevi" yakalama
  */
 (function (root) {
   'use strict';
 
-  // Harf veya rakamla başlayan 6-16 karakterli barkodları destekler
   const START_RE = /(\d{4})\s*\/\s*(\d+)\s+([A-Za-z0-9][A-Za-z0-9\-]{5,15})(?=\s|$)/g;
   const DEC_RE = /\d+[.,]\d+/g;
   const VOL_TOL_ACCEPT = 0.003;
@@ -125,17 +123,36 @@
 
   function parseHeader(lines) {
     const text = lines.map(l => l.text).join('\n');
-    const dateM = text.match(/İstif Tarihi\s*:\s*([0-9./\-]+)/i);
-    const depoM = text.match(/Depo(?:\s+Adı)?\s*:\s*([^\n]+?)(?=\s{2,}|İstif|Ağaç|Emval|$)/i);
-    const agacM = text.match(/Ağaç\s+Türü\s*:\s*([^\n]+?)(?=\s{2,}|Emval|Sınıf|İstif|$)/i);
-    const emvalM = text.match(/Emval\s+Türü\s*:\s*([^\n]+?)(?=\s{2,}|Sınıf|Boy|İstif|$)/i);
+
+    // 1) İstif Tarihi: Etiket yanında veya tek başına DD/MM/YYYY formatında satır
+    let date = null;
+    const dateInline = text.match(/İstif Tarihi\s*:\s*([0-9]{2}[./\-][0-9]{2}[./\-][0-9]{4})/i);
+    if (dateInline) {
+      date = dateInline[1].trim();
+    } else {
+      const standaloneDate = lines.find(l => /^\d{2}[./\-]\d{2}[./\-]\d{4}$/.test(l.text.trim()));
+      if (standaloneDate) date = standaloneDate.text.trim();
+    }
+
+    // 2) Cinsi - Nevi: Önce etiket yanında ara, yoksa ORBİS ürün kalıbını ("3.Sn.Nb.Kl. Kayın Tomruk" vb.) yakala
+    let cinsiNevi = null;
+    const cnInline = text.match(/Cinsi\s*-\s*Nevi\s*:\s*([^\n]+?)(?=\s{2,}|İstif\s+Yeri|Parti\s+No|Sınıfı|$)/i);
+    if (cnInline && cnInline[1].trim() && !/^(İstif|Parti|İşletme|Sınıfı)/i.test(cnInline[1].trim())) {
+      cinsiNevi = cnInline[1].trim();
+    } else {
+      const productLine = lines.find(l => {
+        const t = l.text.trim();
+        if (/^(İstif|İşletme|Parti|Cinsi|Sınıfı|GENEL|Bu\s+İstif|\*)/i.test(t)) return false;
+        return /(?:\d+\.\s*Sn\.|Tomruk|Maden\s+Direği|Kağıtlık\s+Odun|Sanayi\s+Odunu|Tel\s+Direği|Sırık|Çubuk|Yakacak\s+Odun)/i.test(t);
+      });
+      if (productLine) cinsiNevi = productLine.text.trim();
+    }
+
     const totM = text.match(/GENEL\s+TOPLAM\s+(\d+)\s+(\d+[.,]\d+)/i);
 
     return {
-      date: dateM ? dateM[1].trim() : null,
-      depo: depoM ? depoM[1].trim() : null,
-      agac: agacM ? agacM[1].trim() : null,
-      emval: emvalM ? emvalM[1].trim() : null,
+      date,
+      cinsiNevi,
       totals: totM ? { adet: parseInt(totM[1], 10), hacim: num(totM[2]) } : null
     };
   }
@@ -180,9 +197,7 @@
         totals: head.totals,
         meta: {
           date: head.date,
-          depo: head.depo,
-          agac: head.agac,
-          emval: head.emval
+          cinsiNevi: head.cinsiNevi
         }
       };
     } finally {
