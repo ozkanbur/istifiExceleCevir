@@ -173,7 +173,7 @@
   <p class="intro">
     ORBİS İstif Ebat Listesi PDF'lerini tek tek ya da <b>binlercesini birden</b> yükleyin.
     Tüm PDF'ler <b>tek bir Excel çalışma kitabında</b> toplanır: İlk sekmede (<b>TUM_ISTIFLER</b>) tüm kayıtlar
-    birleşik listelenir, devamındaki her sekmede ise ilgili PDF'in ayrı tablosu yer alır.
+    birleşik listelenir, devamındaki her sekmede ise ilgili istif (sayfa adı <b>A5 hücresindeki İstif No</b> olarak) yer alır.
     Barkodlar font gerektirmeden <b>net PNG görselleri</b> olarak doğrudan hücrelerin içine gömülür.
   </p>
 
@@ -208,7 +208,7 @@
     <details class="preview" id="previewBox">
       <summary>Okunan satırları ve üretilen barkodları önizle</summary>
       <div class="preview-controls">
-        <select id="previewSheetSelect" aria-label="Önizlenecek PDF seçin"></select>
+        <select id="previewSheetSelect" aria-label="Önizlenecek istifi seçin"></select>
         <input type="search" id="previewSearch" placeholder="İstif No veya Barkod ara…">
       </div>
       <div class="tbl-wrap"><table id="previewTable"></table></div>
@@ -220,10 +220,10 @@
   <details class="tech">
     <summary>Uygulama özellikleri ve çalışma mantığı</summary>
     <div class="body">
-      • <b>Tek Çalışma Kitabı Mimarisi:</b> Yüklenen tüm PDF'ler tek bir <code>.xlsx</code> dosyasında birleştirilir. İlk sekme tüm kayıtları alt alta toplar; sonraki her sekme kendi PDF adıyla oluşturulur.<br>
-      • <b>Font Bağımsız PNG Barkodlar:</b> Barkodlar numarasız Code 128 PNG görseli olarak üretilir ve Excel hücrelerinin içine sabitlenir. Bilgisayarda veya telefonda ekstra barkod fontu kurulu olmasına gerek yoktur.<br>
-      • <b>Çevrimdışı &amp; Kurulabilir (PWA):</b> Sağ üstteki <i>Uygulamayı Kur</i> butonuyla veya tarayıcı menüsünden <i>Ana Ekrana Ekle</i> seçeneğiyle telefon ve bilgisayarınıza kurabilir, internetsiz ortamda bile kullanabilirsiniz.<br>
-      • <b>Tam Gizlilik:</b> Tüm işlemler cihazınızın tarayıcısında gerçekleşir, hiçbir dosya sunucuya gönderilmez.
+      • <b>Tek Çalışma Kitabı Mimarisi:</b> Yüklenen tüm PDF'ler tek bir <code>.xlsx</code> dosyasında birleştirilir. İlk sekme (<code>TUM_ISTIFLER</code>) tüm kayıtları alt alta toplar; sonraki her sekme sayfa adı A5 hücresindeki İstif No olacak şekilde oluşturulur.<br>
+      • <b>Cinsi - Nevi Başlığı:</b> Her istif sayfasının 1. satırında PDF'teki <i>Cinsi - Nevi</i> bilgisi otomatik olarak yazdırılır.<br>
+      • <b>Font Bağımsız PNG Barkodlar:</b> Barkodlar numarasız Code 128 PNG görseli olarak üretilir ve Excel hücrelerinin içine sabitlenir.<br>
+      • <b>Çevrimdışı &amp; Kurulabilir (PWA):</b> Sağ üstteki <i>Uygulamayı Kur</i> butonuyla veya tarayıcı menüsünden <i>Ana Ekrana Ekle</i> seçeneğiyle telefon ve bilgisayarınıza kurabilir, internetsiz ortamda bile kullanabilirsiniz.
     </div>
   </details>
 </main>
@@ -343,7 +343,6 @@ function addDownload(label, blob, name, secondary){
   dlArea.appendChild(a);
 }
 
-// Canlı önizleme için küçük PNG barkod üretici
 const previewCanvas = document.createElement('canvas');
 function getBarcodeThumbUrl(code){
   try {
@@ -394,9 +393,11 @@ previewSearch.addEventListener('input', updatePreviewTable);
 function setupPreview(items){
   if (!items.length) return;
   parsedItemsGlobal = items;
-  previewSheetSelect.innerHTML = items.map((it, idx) =>
-    '<option value="' + idx + '">' + esc(it.fileName) + ' (' + it.records.length + ' satır)</option>'
-  ).join('');
+  previewSheetSelect.innerHTML = items.map((it, idx) => {
+    const istif = (it.records[0] && it.records[0].istifNo) || it.fileName;
+    const cn = (it.meta && it.meta.cinsiNevi) ? ' · ' + it.meta.cinsiNevi : '';
+    return '<option value="' + idx + '">' + esc(istif + cn) + ' (' + it.records.length + ' satır)</option>';
+  }).join('');
   updatePreviewTable();
   previewBox.classList.add('show');
 }
@@ -430,7 +431,7 @@ async function handleFiles(fileList){
   const total = files.length;
   const t0 = performance.now();
   const barkodSeen = new Map();
-  const report = [['PDF Dosyası', 'Durum', 'Sayfa', 'Satır', 'Adet', 'Hacim (m3)', 'Tarih', 'Notlar']];
+  const report = [['PDF Dosyası', 'İstif No', 'Cinsi - Nevi', 'Durum', 'Sayfa', 'Satır', 'Adet', 'Hacim (m3)', 'Tarih', 'Notlar']];
   const problems = [];
   const validItems = [];
   let nOk = 0, nWarn = 0, nErr = 0, sumRows = 0, sumAdet = 0, sumHacim = 0, done = 0;
@@ -462,18 +463,20 @@ async function handleFiles(fileList){
   for (let i = 0; i < total; i++) {
     if (cancelled) break;
     const f = files[i];
-    let status = 'Tamam', pages = '', rows = '', adet = '', hacim = '', tarih = '';
+    let status = 'Tamam', istifNoStr = '', cinsiStr = '', pages = '', rows = '', adet = '', hacim = '', tarih = '';
     const notes = [];
     try {
       const buf = await f.arrayBuffer();
       const r = await IstifParser.parsePdf(pdfjsLib, buf);
       pages = r.pageCount;
       tarih = (r.meta && r.meta.date) || '';
+      cinsiStr = (r.meta && r.meta.cinsiNevi) || '';
       if (r.scanned) {
         status = 'Hata'; notes.push('Okunabilir metin yok (taranmış resim olabilir). Orijinal ORBİS PDF\'ini kullanın.');
       } else if (!r.records.length) {
         status = 'Hata'; notes.push('Barkod numaralı satır bulunamadı.');
       } else {
+        istifNoStr = r.records[0].istifNo || '';
         const chk = IstifParser.checkTotals(r);
         if (chk.status === 'mismatch') {
           status = 'Uyarı';
@@ -514,7 +517,7 @@ async function handleFiles(fileList){
 
     if (status === 'Hata') nErr++; else if (status === 'Uyarı') nWarn++; else nOk++;
     if (status !== 'Tamam') problems.push({ level: status, text: f.name + ': ' + notes.join(' ') });
-    report.push([f.name, status, pages, rows, adet, rows === '' ? '' : fmt3(hacim), tarih, notes.join(' ')]);
+    report.push([f.name, istifNoStr, cinsiStr, status, pages, rows, adet, rows === '' ? '' : fmt3(hacim), tarih, notes.join(' ')]);
     done++;
     paint(false, f.name);
     if (i % 5 === 4) await tick();
@@ -531,8 +534,12 @@ async function handleFiles(fileList){
         paint(false, `Sayfa oluşturuluyor: ${cur} / ${tot}`, 'Excel sayfaları ve PNG barkodlar paketleniyor…');
       });
 
+      const singleIstifClean = (validItems[0].records[0] && validItems[0].records[0].istifNo)
+        ? validItems[0].records[0].istifNo.replace(/\s*\/\s*/g, '-')
+        : validItems[0].fileName.replace(/\.pdf$/i, '');
+
       const excelFileName = validItems.length === 1
-        ? validItems[0].fileName.replace(/\.pdf$/i, '') + '_barkodlu.xlsx'
+        ? singleIstifClean + '_barkodlu.xlsx'
         : 'Istif_Ebat_Listesi_' + stampStr + '.xlsx';
 
       addDownload(
@@ -561,7 +568,7 @@ async function handleFiles(fileList){
       '<div class="stat' + (nErr ? ' bad' : '') + '"><div class="num">' + fmtInt(nErr) + '</div><div class="lbl">Hatalı PDF</div></div>';
 
     noteArea.innerHTML = (validItems.length > 0)
-      ? '<div class="notes"><b>Çıktı Özeti</b>1. sekmede (<b>TUM_ISTIFLER</b>) tüm kayıtlar birleştirildi; devamındaki <b>' + fmtInt(validItems.length) + ' sekmede</b> her PDF ayrı tablo olarak oluşturuldu. Toplam <b>' + fmtInt(wbResult.uniqueBarcodes) + '</b> adet benzersiz PNG barkod hücrelere gömüldü.</div>'
+      ? '<div class="notes"><b>Çıktı Özeti</b>1. sekmede (<b>TUM_ISTIFLER</b>) tüm kayıtlar birleştirildi; devamındaki <b>' + fmtInt(validItems.length) + ' sekmede</b> her istif (sekme adı A5 hücresindeki İstif No olarak) ayrı tablo biçiminde oluşturuldu. Toplam <b>' + fmtInt(wbResult.uniqueBarcodes) + '</b> adet benzersiz PNG barkod hücrelere gömüldü.</div>'
       : '';
 
     warnArea.innerHTML =
