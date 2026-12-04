@@ -1,5 +1,4 @@
-
-const CACHE_NAME = 'istif-ebat-v2.3';
+const CACHE_NAME = 'istif-ebat-v2.4';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,7 +8,7 @@ const CORE_ASSETS = [
   './icon.svg',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+  'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
   'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js'
 ];
 
