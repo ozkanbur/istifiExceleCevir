@@ -1,8 +1,7 @@
-// xlsx-builder.js (v2.1)
+// xlsx-builder.js (v2.2)
+// - Microsoft Excel 2016/2019/2021/365 tam OOXML şema uyumlu üretici
 // - 1. Sekme ("TUM_ISTIFLER"): Tüm PDF'lerin birleşik listesi + PNG Barkodlar
-// - Diğer Sekmeler: Sayfa adı doğrudan o sayfadaki A5 hücresindeki İstif No'dan alınır.
-// - Ayrı istif sayfalarında Satır 1 birleştirilmiş başlıkta "Cinsi - Nevi" (örn: 3.Sn.Nb.Kl. Kayın Tomruk) yazar.
-// - C2 ve D2 hücreleri boş/temiz tutulur.
+// - Diğer Sekmeler: Sayfa adı A5 hücresindeki İstif No, Satır 1 başlığı PDF'teki "Cinsi - Nevi"
 
 (function (root) {
   'use strict';
@@ -16,11 +15,10 @@
       .replace(/'/g, '&apos;');
   }
 
-  // Excel çalışma sayfası adı oluşturucu (A5 hücresindeki İstif No değerini temizler)
   function makeSheetName(rawName, usedNames) {
     let base = String(rawName || 'Istif')
       .replace(/\.pdf$/i, '')
-      .replace(/\s*\/\s*/g, '-')          // "2027 / 1" -> "2027-1"
+      .replace(/\s*\/\s*/g, '-')
       .replace(/[\\/?*\[\]:]/g, '_')
       .replace(/^'+|'+$/g, '')
       .trim() || 'Istif';
@@ -51,8 +49,8 @@
         format: 'CODE128',
         displayValue: false,
         width: 2,
-        height: 54,
-        margin: 6,
+        height: 50,
+        margin: 4,
         background: '#ffffff',
         lineColor: '#000000'
       });
@@ -73,6 +71,7 @@
     return { getOrCreate, mediaList };
   }
 
+  // Excel 2021 ile %100 uyumlu tam styles.xml (cellStyles ve dxfs dahil)
   function buildStylesXml() {
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -82,10 +81,10 @@
     <numFmt numFmtId="166" formatCode="0.000"/>
   </numFmts>
   <fonts count="4">
-    <font><sz val="11"/><color rgb="FF1F2A24"/><name val="Calibri"/></font>
-    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><color rgb="FF1C332A"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><color rgb="FF1F2A24"/><name val="Calibri"/></font>
+    <font><sz val="11"/><color rgb="FF1F2A24"/><name val="Calibri"/><family val="2"/></font>
+    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>
+    <font><b/><sz val="11"/><color rgb="FF1C332A"/><name val="Calibri"/><family val="2"/></font>
+    <font><b/><sz val="11"/><color rgb="FF1F2A24"/><name val="Calibri"/><family val="2"/></font>
   </fonts>
   <fills count="6">
     <fill><patternFill patternType="none"/></fill>
@@ -130,40 +129,49 @@
     <xf numFmtId="0" fontId="2" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
   </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+  <dxfs count="0"/>
 </styleSheet>`;
   }
 
+  // Pozitif EMU koordinatlı, tek hücreye tam oturan DrawingML üreticisi
   function buildDrawingXml(anchors) {
     const items = anchors.map((a, idx) => `
-  <xdr:twoCellAnchor editAs="oneCell">
+  <xdr:oneCellAnchor>
     <xdr:from>
       <xdr:col>${a.col}</xdr:col>
-      <xdr:colOff>63500</xdr:colOff>
+      <xdr:colOff>57150</xdr:colOff>
       <xdr:row>${a.row}</xdr:row>
-      <xdr:rowOff>44450</xdr:rowOff>
+      <xdr:rowOff>38100</xdr:rowOff>
     </xdr:from>
-    <xdr:to>
-      <xdr:col>${a.col + 1}</xdr:col>
-      <xdr:colOff>-63500</xdr:colOff>
-      <xdr:row>${a.row + 1}</xdr:row>
-      <xdr:rowOff>-44450</xdr:rowOff>
-    </xdr:to>
+    <xdr:ext cx="1981200" cy="495300"/>
     <xdr:pic>
       <xdr:nvPicPr>
         <xdr:cNvPr id="${idx + 2}" name="Barkod_${idx + 1}"/>
-        <xdr:cNvPicPr><a:picLocks noChangeAspect="0"/></xdr:cNvPicPr>
+        <xdr:cNvPicPr>
+          <a:picLocks noChangeAspect="1"/>
+        </xdr:cNvPicPr>
       </xdr:nvPicPr>
       <xdr:blipFill>
         <a:blip r:embed="${a.rId}"/>
-        <a:stretch><a:fillRect/></a:stretch>
+        <a:stretch>
+          <a:fillRect/>
+        </a:stretch>
       </xdr:blipFill>
       <xdr:spPr>
-        <a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="480000"/></a:xfrm>
-        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+        <a:xfrm>
+          <a:off x="0" y="0"/>
+          <a:ext cx="1981200" cy="495300"/>
+        </a:xfrm>
+        <a:prstGeom prst="rect">
+          <a:avLst/>
+        </a:prstGeom>
       </xdr:spPr>
     </xdr:pic>
     <xdr:clientData/>
-  </xdr:twoCellAnchor>`).join('');
+  </xdr:oneCellAnchor>`).join('');
 
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
@@ -180,14 +188,12 @@
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`;
   }
 
-  // Tekil İstif Sayfası XML üretimi (A:G sütunları, G sütunu PNG Barkod)
+  // Tekil İstif Sayfası XML üretimi
   function buildSingleIstifSheetXml(item, barcodeGen, hasDrawing) {
     const records = item.records;
     const meta = item.meta || {};
     const toplamAdet = records.reduce((s, r) => s + r.adet, 0);
     const toplamHacim = Math.round(records.reduce((s, r) => s + r.hacim, 0) * 1000) / 1000;
-
-    // 1. satırdaki birleştirilmiş hücre başlığı: PDF'teki "Cinsi - Nevi" bilgisi
     const bannerTitle = meta.cinsiNevi || item.fileName.replace(/\.pdf$/i, '');
 
     const anchors = [];
@@ -207,13 +213,11 @@
     }
 
     let rowsXml = '';
-    // Satır 1: Birleştirilmiş Başlık Bandı ("Cinsi - Nevi")
     rowsXml += `<row r="1" ht="30" customHeight="1">
       <c r="A1" s="1" t="inlineStr"><is><t>${xmlEsc(bannerTitle)}</t></is></c>
       <c r="B1" s="1"/><c r="C1" s="1"/><c r="D1" s="1"/><c r="E1" s="1"/><c r="F1" s="1"/><c r="G1" s="1"/>
     </row>`;
 
-    // Satır 2: İstif Tarihi ve Toplamlar (C2 ve D2 gereksiz olduğu için boş bırakıldı)
     rowsXml += `<row r="2" ht="22" customHeight="1">
       <c r="A2" s="11" t="inlineStr"><is><t>İstif Tarihi:</t></is></c>
       <c r="B2" s="12" t="inlineStr"><is><t>${xmlEsc(meta.date || '-')}</t></is></c>
@@ -224,10 +228,8 @@
       <c r="G2" s="10"><v>${toplamHacim}</v></c>
     </row>`;
 
-    // Satır 3: Boş ayırıcı satır
     rowsXml += `<row r="3" ht="8" customHeight="1"/>`;
 
-    // Satır 4: Tablo Başlıkları
     rowsXml += `<row r="4" ht="26" customHeight="1">
       <c r="A4" s="2" t="inlineStr"><is><t>İstif No</t></is></c>
       <c r="B4" s="2" t="inlineStr"><is><t>Barkod No</t></is></c>
@@ -238,7 +240,6 @@
       <c r="G4" s="2" t="inlineStr"><is><t>Barkod Görseli</t></is></c>
     </row>`;
 
-    // Satır 5+: Veri satırları (A5 hücresi ilk satırın İstif No değerini taşır)
     const startRow = 5;
     records.forEach((rec, i) => {
       const r = startRow + i;
@@ -268,6 +269,7 @@
 
     const drawingTag = (hasDrawing && anchors.length) ? `<drawing r:id="rId1"/>` : '';
 
+    // Şema sırası: dimension -> sheetViews -> sheetFormatPr -> cols -> sheetData -> mergeCells -> pageMargins -> drawing
     const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -376,6 +378,7 @@
 
     const drawingTag = anchors.length ? `<drawing r:id="rId1"/>` : '';
 
+    // Şema sırası DÜZELTİLDİ: sheetData -> autoFilter -> mergeCells -> pageMargins -> drawing
     const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
