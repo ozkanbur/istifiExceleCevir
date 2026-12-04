@@ -1,8 +1,8 @@
-// xlsx-builder.js (v2.0)
-// - Tüm PDF'leri tek Excel çalışma kitabında birleştirir:
-//   * 1. Sekme ("TUM_ISTIFLER"): Tüm kayıtlar birleşik liste + PNG Barkodlar + Genel Toplam
-//   * Diğer Sekmeler: Her PDF için ayrı çalışma sayfası (üstte özet bilgi kartı + PNG Barkodlar)
-// - Barkodlar font bağımlılığı olmadan numarasız Code 128 PNG olarak hücre içine gömülür.
+// xlsx-builder.js (v2.1)
+// - 1. Sekme ("TUM_ISTIFLER"): Tüm PDF'lerin birleşik listesi + PNG Barkodlar
+// - Diğer Sekmeler: Sayfa adı doğrudan o sayfadaki A5 hücresindeki İstif No'dan alınır.
+// - Ayrı istif sayfalarında Satır 1 birleştirilmiş başlıkta "Cinsi - Nevi" (örn: 3.Sn.Nb.Kl. Kayın Tomruk) yazar.
+// - C2 ve D2 hücreleri boş/temiz tutulur.
 
 (function (root) {
   'use strict';
@@ -16,10 +16,11 @@
       .replace(/'/g, '&apos;');
   }
 
-  // Excel çalışma sayfası adı kuralları (max 31 karakter, yasaklı karakter temizliği, benzersizlik)
+  // Excel çalışma sayfası adı oluşturucu (A5 hücresindeki İstif No değerini temizler)
   function makeSheetName(rawName, usedNames) {
     let base = String(rawName || 'Istif')
       .replace(/\.pdf$/i, '')
+      .replace(/\s*\/\s*/g, '-')          // "2027 / 1" -> "2027-1"
       .replace(/[\\/?*\[\]:]/g, '_')
       .replace(/^'+|'+$/g, '')
       .trim() || 'Istif';
@@ -35,10 +36,10 @@
     return candidate;
   }
 
-  // Metinsiz (displayValue: false) yüksek çözünürlüklü PNG barkod üretici
+  // Metinsiz (displayValue: false) Code 128 PNG barkod üretici
   function createBarcodeGenerator() {
-    const cache = new Map(); // barkod -> { bytes: Uint8Array, mediaIndex: number }
-    const mediaList = [];    // [{ index, bytes }]
+    const cache = new Map();
+    const mediaList = [];
     const canvas = document.createElement('canvas');
 
     function getOrCreate(code) {
@@ -48,7 +49,7 @@
 
       JsBarcode(canvas, clean, {
         format: 'CODE128',
-        displayValue: false, // Barkod altında yazı OLMASIN
+        displayValue: false,
         width: 2,
         height: 54,
         margin: 6,
@@ -72,20 +73,6 @@
     return { getOrCreate, mediaList };
   }
 
-  // Stiller (styles.xml):
-  // 0: Normal
-  // 1: Ana Başlık Bandı (Çam Yeşili arka plan, beyaz kalın yazı)
-  // 2: Tablo Başlık Satırı (Krem-bej dolgu, koyu yazı, alt-üst kenarlık)
-  // 3: Metin Hücresi (Ortalanmış, ince kenarlık)
-  // 4: Tam Sayı Hücresi (Sağa yaslı, #,##0)
-  // 5: Ondalık Boy Hücresi (Sağa yaslı, 0.00)
-  // 6: Hacim Hücresi (Sağa yaslı, 0.000)
-  // 7: Barkod Hücresi (Beyaz zemin, ince kenarlık)
-  // 8: Toplam Satırı Etiket (Kalın, gri-yeşil dolgu)
-  // 9: Toplam Satırı Adet (Kalın, #,##0)
-  // 10: Toplam Satırı Hacim (Kalın, 0.000)
-  // 11: Üst Bilgi Kartı Etiket (Soluk bej, kalın)
-  // 12: Üst Bilgi Kartı Değer (Beyaz, sola yaslı)
   function buildStylesXml() {
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -146,9 +133,7 @@
 </styleSheet>`;
   }
 
-  // Drawing XML (bir çalışma sayfasındaki tüm barkod PNG görsellerini hücrelere sabitler)
   function buildDrawingXml(anchors) {
-    // anchors: [{ rId, col, row }] (0-tabanlı sütun ve satır indeksleri)
     const items = anchors.map((a, idx) => `
   <xdr:twoCellAnchor editAs="oneCell">
     <xdr:from>
@@ -202,8 +187,11 @@
     const toplamAdet = records.reduce((s, r) => s + r.adet, 0);
     const toplamHacim = Math.round(records.reduce((s, r) => s + r.hacim, 0) * 1000) / 1000;
 
+    // 1. satırdaki birleştirilmiş hücre başlığı: PDF'teki "Cinsi - Nevi" bilgisi
+    const bannerTitle = meta.cinsiNevi || item.fileName.replace(/\.pdf$/i, '');
+
     const anchors = [];
-    const mediaRelMap = new Map(); // mediaIndex -> rId
+    const mediaRelMap = new Map();
     const relEntries = [];
 
     function registerBarcode(barkod, row0Based, col0Based) {
@@ -219,18 +207,18 @@
     }
 
     let rowsXml = '';
-    // Satır 1: Başlık Bandı
+    // Satır 1: Birleştirilmiş Başlık Bandı ("Cinsi - Nevi")
     rowsXml += `<row r="1" ht="30" customHeight="1">
-      <c r="A1" s="1" t="inlineStr"><is><t>ORBİS İSTİF EBAT LİSTESİ — ${xmlEsc(item.fileName)}</t></is></c>
+      <c r="A1" s="1" t="inlineStr"><is><t>${xmlEsc(bannerTitle)}</t></is></c>
       <c r="B1" s="1"/><c r="C1" s="1"/><c r="D1" s="1"/><c r="E1" s="1"/><c r="F1" s="1"/><c r="G1" s="1"/>
     </row>`;
 
-    // Satır 2: Üst Bilgi Kartı 1
+    // Satır 2: İstif Tarihi ve Toplamlar (C2 ve D2 gereksiz olduğu için boş bırakıldı)
     rowsXml += `<row r="2" ht="22" customHeight="1">
       <c r="A2" s="11" t="inlineStr"><is><t>İstif Tarihi:</t></is></c>
       <c r="B2" s="12" t="inlineStr"><is><t>${xmlEsc(meta.date || '-')}</t></is></c>
-      <c r="C2" s="11" t="inlineStr"><is><t>Ağaç / Emval:</t></is></c>
-      <c r="D2" s="12" t="inlineStr"><is><t>${xmlEsc([meta.agac, meta.emval].filter(Boolean).join(' / ') || '-')}</t></is></c>
+      <c r="C2" s="0"/>
+      <c r="D2" s="0"/>
       <c r="E2" s="11" t="inlineStr"><is><t>Toplam Adet:</t></is></c>
       <c r="F2" s="9"><v>${toplamAdet}</v></c>
       <c r="G2" s="10"><v>${toplamHacim}</v></c>
@@ -250,11 +238,11 @@
       <c r="G4" s="2" t="inlineStr"><is><t>Barkod Görseli</t></is></c>
     </row>`;
 
-    // Satır 5+: Veri satırları (barkod okunabilirliği için yükseklik 46pt)
+    // Satır 5+: Veri satırları (A5 hücresi ilk satırın İstif No değerini taşır)
     const startRow = 5;
     records.forEach((rec, i) => {
       const r = startRow + i;
-      registerBarcode(rec.barkod, r - 1, 6); // 6 = G sütunu (0-tabanlı)
+      registerBarcode(rec.barkod, r - 1, 6);
       rowsXml += `<row r="${r}" ht="46" customHeight="1">
         <c r="A${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.istifNo)}</t></is></c>
         <c r="B${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.barkod)}</t></is></c>
@@ -306,7 +294,7 @@
     return { xml, anchors, relEntries };
   }
 
-  // Tüm PDF'lerin toplandığı Birleşik Özet Sayfası XML üretimi (A:H sütunları, H sütunu PNG Barkod)
+  // Tüm PDF'lerin toplandığı Birleşik Özet Sayfası (TUM_ISTIFLER)
   function buildMasterSummarySheetXml(allItems, barcodeGen) {
     const anchors = [];
     const mediaRelMap = new Map();
@@ -338,12 +326,12 @@
 
     let rowsXml = '';
     rowsXml += `<row r="1" ht="30" customHeight="1">
-      <c r="A1" s="1" t="inlineStr"><is><t>TÜM İSTİFLER BİRLEŞİK LİSTE (${allItems.length} PDF · ${totalRows} Satır)</t></is></c>
+      <c r="A1" s="1" t="inlineStr"><is><t>TÜM İSTİFLER BİRLEŞİK LİSTE (${allItems.length} İstif · ${totalRows} Satır)</t></is></c>
       <c r="B1" s="1"/><c r="C1" s="1"/><c r="D1" s="1"/><c r="E1" s="1"/><c r="F1" s="1"/><c r="G1" s="1"/><c r="H1" s="1"/>
     </row>`;
 
     rowsXml += `<row r="2" ht="26" customHeight="1">
-      <c r="A2" s="2" t="inlineStr"><is><t>Kaynak PDF</t></is></c>
+      <c r="A2" s="2" t="inlineStr"><is><t>Cinsi - Nevi</t></is></c>
       <c r="B2" s="2" t="inlineStr"><is><t>İstif No</t></is></c>
       <c r="C2" s="2" t="inlineStr"><is><t>Barkod No</t></is></c>
       <c r="D2" s="2" t="inlineStr"><is><t>Çap (cm)</t></is></c>
@@ -356,11 +344,11 @@
     let r = 3;
     const startRow = 3;
     allItems.forEach(item => {
-      const pdfLabel = item.fileName.replace(/\.pdf$/i, '');
+      const cinsiLabel = (item.meta && item.meta.cinsiNevi) || item.fileName.replace(/\.pdf$/i, '');
       item.records.forEach(rec => {
-        registerBarcode(rec.barkod, r - 1, 7); // 7 = H sütunu
+        registerBarcode(rec.barkod, r - 1, 7);
         rowsXml += `<row r="${r}" ht="46" customHeight="1">
-          <c r="A${r}" s="12" t="inlineStr"><is><t>${xmlEsc(pdfLabel)}</t></is></c>
+          <c r="A${r}" s="12" t="inlineStr"><is><t>${xmlEsc(cinsiLabel)}</t></is></c>
           <c r="B${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.istifNo)}</t></is></c>
           <c r="C${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.barkod)}</t></is></c>
           <c r="D${r}" s="4"><v>${rec.cap}</v></c>
@@ -395,7 +383,7 @@
   <sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
   <sheetFormatPr defaultRowHeight="20"/>
   <cols>
-    <col min="1" max="1" width="24" customWidth="1"/>
+    <col min="1" max="1" width="28" customWidth="1"/>
     <col min="2" max="2" width="15" customWidth="1"/>
     <col min="3" max="3" width="18" customWidth="1"/>
     <col min="4" max="4" width="12" customWidth="1"/>
@@ -416,7 +404,6 @@
     return { xml, anchors, relEntries };
   }
 
-  // Ana giriş noktası: items = [{ fileName, records, meta }]
   async function buildUnifiedWorkbook(items, onProgress) {
     if (typeof JSZip === 'undefined') throw new Error('JSZip kütüphanesi yüklenemedi.');
     if (typeof JsBarcode === 'undefined') throw new Error('JsBarcode kütüphanesi yüklenemedi.');
@@ -424,7 +411,7 @@
     const zip = new JSZip();
     const barcodeGen = createBarcodeGenerator();
     const usedSheetNames = new Set();
-    const sheetsMeta = []; // [{ name, sheetIndex, hasDrawing }]
+    const sheetsMeta = [];
 
     // 1. Sekme: Tüm PDF'lerin toplandığı birleşik sayfa
     const masterSheetName = makeSheetName('TUM_ISTIFLER', usedSheetNames);
@@ -438,11 +425,12 @@
       zip.file('xl/drawings/_rels/drawing1.xml.rels', buildDrawingRelsXml(masterData.relEntries));
     }
 
-    // 2..N Sekmeler: Her PDF için ayrı çalışma sayfası
+    // 2..N Sekmeler: Sayfa adı o sayfadaki A5 hücresindeki İstif No değerinden alınır
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const sheetIndex = i + 2;
-      const sheetName = makeSheetName(item.fileName, usedSheetNames);
+      const a5Value = (item.records[0] && item.records[0].istifNo) || item.fileName;
+      const sheetName = makeSheetName(a5Value, usedSheetNames);
       const sData = buildSingleIstifSheetXml(item, barcodeGen, true);
       const hasDrw = sData.anchors.length > 0;
 
@@ -462,12 +450,10 @@
       }
     }
 
-    // Üretilen tüm benzersiz PNG barkodları xl/media/ altına ekle
     for (const m of barcodeGen.mediaList) {
       zip.file(`xl/media/image${m.index}.png`, m.bytes, { binary: true });
     }
 
-    // [Content_Types].xml
     const sheetOverrides = sheetsMeta.map(s =>
       `<Override PartName="/xl/worksheets/sheet${s.sheetIndex}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
     ).join('');
@@ -477,7 +463,7 @@
 
     zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Default Extension="png" ContentType="image/png"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
@@ -486,13 +472,11 @@
   ${drawingOverrides}
 </Types>`);
 
-    // _rels/.rels
     zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`);
 
-    // xl/workbook.xml
     const sheetsXml = sheetsMeta.map(s =>
       `<sheet name="${xmlEsc(s.name)}" sheetId="${s.sheetIndex}" r:id="rId${s.sheetIndex}"/>`
     ).join('');
@@ -503,7 +487,6 @@
   <calcPr calcId="191029" fullCalcOnLoad="1"/>
 </workbook>`);
 
-    // xl/_rels/workbook.xml.rels
     const wbRels = sheetsMeta.map(s =>
       `<Relationship Id="rId${s.sheetIndex}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${s.sheetIndex}.xml"/>`
     ).join('');
@@ -514,7 +497,6 @@
   <Relationship Id="${styleRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`);
 
-    // xl/styles.xml
     zip.file('xl/styles.xml', buildStylesXml());
 
     const blob = await zip.generateAsync({
