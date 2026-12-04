@@ -1,0 +1,19 @@
+{
+  "name": "İstif Ebat Listesi — PDF → Excel",
+  "short_name": "İstif Excel",
+  "description": "ORBİS İstif Ebat Listesi PDF'lerini PNG barkodlu ve çok sekmeli Excel çalışma kitabına dönüştürür.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f3ec",
+  "theme_color": "#2c4a3b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
