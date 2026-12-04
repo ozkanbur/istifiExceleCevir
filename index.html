@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="İstif Excel">
 <meta name="description" content="ORBİS İstif Ebat Listesi PDF'lerini PNG barkodlu, çok sekmeli ve birleşik özetli tek bir Excel çalışma kitabına dönüştürür.">
-<title>İstif Ebat Listesi — PDF → Excel</title>
+<title>İstif Ebat Listesi — PDF → Excel (v2.2)</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <link rel="apple-touch-icon" href="./icon.svg">
@@ -48,7 +48,12 @@
   }
   .brand{display:flex;align-items:center;gap:14px;}
   .brand-icon{width:46px;height:46px;border-radius:10px;flex-shrink:0;box-shadow:0 3px 10px rgba(0,0,0,.14);}
+  .title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
   header h1{font-weight:600;font-size:clamp(24px,4vw,34px);margin:0;letter-spacing:.2px;color:var(--pine-dark);line-height:1.05;}
+  .ver-badge{
+    font-family:"Helvetica Neue",Arial,sans-serif;font-size:11.5px;font-weight:700;letter-spacing:.05em;
+    background:var(--pine);color:#fbf8ef;padding:3px 9px;border-radius:99px;vertical-align:middle;
+  }
   header .sub{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bark);margin-top:5px;}
 
   .header-tools{display:flex;gap:8px;align-items:center;font-family:"Helvetica Neue",Arial,sans-serif;}
@@ -159,7 +164,10 @@
   <div class="brand">
     <img src="./icon.svg" alt="İstif Barkod Simgesi" class="brand-icon">
     <div>
-      <h1>İstif Ebat Listesi</h1>
+      <div class="title-row">
+        <h1>İstif Ebat Listesi</h1>
+        <span class="ver-badge" id="appVersionBadge">v2.2</span>
+      </div>
       <div class="sub">PDF → PNG Barkodlu Tek Excel</div>
     </div>
   </div>
@@ -228,14 +236,18 @@
   </details>
 </main>
 
-<footer>İşletme içi kullanım için hazırlanmıştır · Veriler yalnızca cihazınızda işlenir</footer>
+<footer>İşletme içi kullanım için hazırlanmıştır · Sürüm <span id="footerVersion">v2.2</span> · Veriler yalnızca cihazınızda işlenir</footer>
 
-<script src="./parser.js"></script>
-<script src="./xlsx-builder.js"></script>
+<script src="./parser.js?v=2.2"></script>
+<script src="./xlsx-builder.js?v=2.2"></script>
 <script>
 (function(){
 'use strict';
+const APP_VERSION = 'v2.2';
 const $ = id => document.getElementById(id);
+if ($('appVersionBadge')) $('appVersionBadge').textContent = APP_VERSION;
+if ($('footerVersion')) $('footerVersion').textContent = APP_VERSION;
+
 const dropzone = $('dropzone'), fileInput = $('fileInput'), folderInput = $('folderInput'), folderBtn = $('folderBtn');
 const statusBanner = $('statusBanner'), progressEl = $('progress'), barFill = $('barFill'), barBox = $('barBox');
 const pLine = $('pLine'), pSub = $('pSub'), cancelBtn = $('cancelBtn');
@@ -264,7 +276,7 @@ themeBtn.addEventListener('click', () => {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then(reg => reg.update()).catch(() => {});
   });
 }
 
