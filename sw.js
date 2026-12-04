@@ -1,9 +1,8 @@
-const CACHE_NAME = 'istif-ebat-v2.4';
+const CACHE_NAME = 'istif-ebat-v2.5';
 const CORE_ASSETS = [
   './',
   './index.html',
   './parser.js',
-  './xlsx-builder.js',
   './manifest.json',
   './icon.svg',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
