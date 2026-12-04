@@ -1,4 +1,4 @@
-// xlsx-builder.js (v2.2)
+// xlsx-builder.js (v2.3)
 // - Microsoft Excel 2016/2019/2021/365 tam OOXML şema uyumlu üretici
 // - 1. Sekme ("TUM_ISTIFLER"): Tüm PDF'lerin birleşik listesi + PNG Barkodlar
 // - Diğer Sekmeler: Sayfa adı A5 hücresindeki İstif No, Satır 1 başlığı PDF'teki "Cinsi - Nevi"
@@ -34,7 +34,6 @@
     return candidate;
   }
 
-  // Metinsiz (displayValue: false) Code 128 PNG barkod üretici
   function createBarcodeGenerator() {
     const cache = new Map();
     const mediaList = [];
@@ -71,7 +70,6 @@
     return { getOrCreate, mediaList };
   }
 
-  // Excel 2021 ile %100 uyumlu tam styles.xml (cellStyles ve dxfs dahil)
   function buildStylesXml() {
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -136,7 +134,6 @@
 </styleSheet>`;
   }
 
-  // Pozitif EMU koordinatlı, tek hücreye tam oturan DrawingML üreticisi
   function buildDrawingXml(anchors) {
     const items = anchors.map((a, idx) => `
   <xdr:oneCellAnchor>
@@ -188,7 +185,6 @@
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`;
   }
 
-  // Tekil İstif Sayfası XML üretimi
   function buildSingleIstifSheetXml(item, barcodeGen, hasDrawing) {
     const records = item.records;
     const meta = item.meta || {};
@@ -269,7 +265,6 @@
 
     const drawingTag = (hasDrawing && anchors.length) ? `<drawing r:id="rId1"/>` : '';
 
-    // Şema sırası: dimension -> sheetViews -> sheetFormatPr -> cols -> sheetData -> mergeCells -> pageMargins -> drawing
     const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -296,7 +291,6 @@
     return { xml, anchors, relEntries };
   }
 
-  // Tüm PDF'lerin toplandığı Birleşik Özet Sayfası (TUM_ISTIFLER)
   function buildMasterSummarySheetXml(allItems, barcodeGen) {
     const anchors = [];
     const mediaRelMap = new Map();
@@ -378,7 +372,7 @@
 
     const drawingTag = anchors.length ? `<drawing r:id="rId1"/>` : '';
 
-    // Şema sırası DÜZELTİLDİ: sheetData -> autoFilter -> mergeCells -> pageMargins -> drawing
+    // Şema sırası KESİN DÜZELTME: mergeCells -> autoFilter -> pageMargins -> drawing
     const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -396,10 +390,10 @@
     <col min="8" max="8" width="32" customWidth="1"/>
   </cols>
   <sheetData>${rowsXml}</sheetData>
-  <autoFilter ref="A2:G${endDataRow}"/>
   <mergeCells count="1">
     <mergeCell ref="A1:H1"/>
   </mergeCells>
+  <autoFilter ref="A2:G${endDataRow}"/>
   <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
   ${drawingTag}
 </worksheet>`;
@@ -428,7 +422,7 @@
       zip.file('xl/drawings/_rels/drawing1.xml.rels', buildDrawingRelsXml(masterData.relEntries));
     }
 
-    // 2..N Sekmeler: Sayfa adı o sayfadaki A5 hücresindeki İstif No değerinden alınır
+    // 2..N Sekmeler: Sayfa adı A5 hücresindeki İstif No değerinden alınır
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const sheetIndex = i + 2;
