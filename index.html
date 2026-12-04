@@ -8,13 +8,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="İstif Excel">
 <meta name="description" content="ORBİS İstif Ebat Listesi PDF'lerini PNG barkodlu, çok sekmeli ve birleşik özetli tek bir Excel çalışma kitabına dönüştürür.">
-<title>İstif Ebat Listesi — PDF → Excel (v2.3)</title>
+<title>İstif Ebat Listesi — PDF → Excel (v2.4)</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <link rel="apple-touch-icon" href="./icon.svg">
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
 <style>
@@ -166,7 +166,7 @@
     <div>
       <div class="title-row">
         <h1>İstif Ebat Listesi</h1>
-        <span class="ver-badge" id="appVersionBadge">v2.3</span>
+        <span class="ver-badge" id="appVersionBadge">v2.4</span>
       </div>
       <div class="sub">PDF → PNG Barkodlu Tek Excel</div>
     </div>
@@ -236,14 +236,14 @@
   </details>
 </main>
 
-<footer>İşletme içi kullanım için hazırlanmıştır · Sürüm <span id="footerVersion">v2.3</span> · Veriler yalnızca cihazınızda işlenir</footer>
+<footer>İşletme içi kullanım için hazırlanmıştır · Sürüm <span id="footerVersion">v2.4</span> · Veriler yalnızca cihazınızda işlenir</footer>
 
-<script src="./parser.js?v=2.3"></script>
-<script src="./xlsx-builder.js?v=2.3"></script>
+<script src="./parser.js?v=2.4"></script>
+<script src="./xlsx-builder.js?v=2.4"></script>
 <script>
 (function(){
 'use strict';
-const APP_VERSION = 'v2.3';
+const APP_VERSION = 'v2.4';
 const $ = id => document.getElementById(id);
 if ($('appVersionBadge')) $('appVersionBadge').textContent = APP_VERSION;
 if ($('footerVersion')) $('footerVersion').textContent = APP_VERSION;
@@ -314,9 +314,9 @@ const spin = '<span class="spinner" aria-hidden="true"></span>';
 function showStatus(html, type){ statusBanner.className = 'status-banner show ' + type; statusBanner.innerHTML = html; }
 function clearStatus(){ statusBanner.className = 'status-banner'; statusBanner.innerHTML = ''; }
 
-if (typeof pdfjsLib === 'undefined' || typeof JSZip === 'undefined' || typeof JsBarcode === 'undefined' ||
+if (typeof pdfjsLib === 'undefined' || typeof ExcelJS === 'undefined' || typeof JsBarcode === 'undefined' ||
     !window.IstifParser || typeof buildUnifiedWorkbook !== 'function') {
-  showStatus('Gerekli bileşenler yüklenemedi. İlk açılışta internet bağlantınızı kontrol edip sayfayı yenileyin.', 'error');
+  showStatus('Gerekli bileşenler yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.', 'error');
 } else {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
@@ -549,7 +549,7 @@ async function handleFiles(fileList){
     const stampStr = stamp();
     let wbResult = null;
     if (validItems.length > 0) {
-      paint(true, 'PNG barkodlar üretiliyor ve çok sekmeli Excel derleniyor…', 'Excel çalışma kitabı oluşturuluyor…');
+      paint(true, 'PNG barkodlar üretiliyor ve ExcelJS ile çalışma kitabı derleniyor…', 'Excel çalışma kitabı oluşturuluyor…');
       await tick();
       wbResult = await buildUnifiedWorkbook(validItems, (cur, tot) => {
         paint(false, `Sayfa oluşturuluyor: ${cur} / ${tot}`, 'Excel sayfaları ve PNG barkodlar paketleniyor…');
