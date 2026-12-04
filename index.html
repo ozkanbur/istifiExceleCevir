@@ -2,131 +2,179 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="ORBİS İstif Ebat Listesi PDF'lerini şablona uygun Excel dosyalarına dönüştürür. Binlerce PDF tek seferde işlenir, tek ZIP olarak indirilir. Tüm işlem tarayıcıda yapılır.">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2c4a3b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="İstif Excel">
+<meta name="description" content="ORBİS İstif Ebat Listesi PDF'lerini PNG barkodlu, çok sekmeli ve birleşik özetli tek bir Excel çalışma kitabına dönüştürür.">
 <title>İstif Ebat Listesi — PDF → Excel</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%AA%B5%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="apple-touch-icon" href="./icon.svg">
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+
 <style>
   :root{
-    --paper:#f6f3ec; --ink:#1f2a24; --pine:#2c4a3b; --pine-dark:#1c332a;
-    --bark:#8a5a3b; --line:#d8d0bd; --ok:#3c7a4f; --err:#a23b2e; --paper-card:#fffdf8;
+    --paper:#f6f3ec; --paper-grad:#ece6d4; --ink:#1f2a24; --ink-soft:#525a54;
+    --pine:#2c4a3b; --pine-dark:#1c332a; --bark:#8a5a3b; --line:#d8d0bd;
+    --ok:#3c7a4f; --err:#a23b2e; --paper-card:#fffdf8; --stat-bg:#fbf9f3;
+    --th-bg:#f1ecdd; --row-border:#eee7d4; --flag-bg:#fdf0d5;
+  }
+  [data-theme="dark"]{
+    --paper:#131a17; --paper-grad:#1b2621; --ink:#e8ece9; --ink-soft:#a4b0a9;
+    --pine:#4d8267; --pine-dark:#88c4a6; --bark:#c78c65; --line:#2d3b34;
+    --ok:#58a870; --err:#e06c5e; --paper-card:#1a2420; --stat-bg:#202c27;
+    --th-bg:#24332d; --row-border:#283630; --flag-bg:#3b3019;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
   body{
-    background: radial-gradient(ellipse at top left, #ece6d4 0%, transparent 55%), var(--paper);
+    background: radial-gradient(ellipse at top left, var(--paper-grad) 0%, transparent 55%), var(--paper);
     color:var(--ink);
     font-family:"Iowan Old Style","Georgia","Times New Roman",serif;
     min-height:100vh; display:flex; flex-direction:column; align-items:center;
-    padding:48px 20px 80px;
+    padding:36px 20px 80px;
+    transition: background .2s ease, color .2s ease;
   }
   :focus-visible{outline:3px solid var(--bark); outline-offset:2px;}
 
-  header{width:100%;max-width:880px;margin-bottom:6px;border-bottom:3px solid var(--pine);padding-bottom:18px;}
-  header h1{font-weight:600;font-size:clamp(28px,4vw,38px);margin:0;letter-spacing:.2px;color:var(--pine-dark);line-height:1.05;}
-  header .sub{font-family:"Helvetica Neue",Arial,sans-serif;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--bark);margin-top:6px;}
-  main{width:100%;max-width:880px;}
+  header{
+    width:100%;max-width:920px;margin-bottom:6px;border-bottom:3px solid var(--pine);padding-bottom:16px;
+    display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px;
+  }
+  .brand{display:flex;align-items:center;gap:14px;}
+  .brand-icon{width:46px;height:46px;border-radius:10px;flex-shrink:0;box-shadow:0 3px 10px rgba(0,0,0,.14);}
+  header h1{font-weight:600;font-size:clamp(24px,4vw,34px);margin:0;letter-spacing:.2px;color:var(--pine-dark);line-height:1.05;}
+  header .sub{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--bark);margin-top:5px;}
 
-  .intro{font-family:"Helvetica Neue",Arial,sans-serif;font-size:14.5px;line-height:1.65;color:#4b463c;margin:22px 2px 30px;max-width:64ch;}
+  .header-tools{display:flex;gap:8px;align-items:center;font-family:"Helvetica Neue",Arial,sans-serif;}
+  .tool-btn{
+    display:inline-flex;align-items:center;gap:6px;background:var(--paper-card);border:1px solid var(--line);
+    color:var(--ink);padding:8px 13px;border-radius:4px;font-size:12.5px;font-weight:600;cursor:pointer;
+    transition:all .15s ease;
+  }
+  .tool-btn:hover{border-color:var(--pine);color:var(--pine-dark);}
+  .tool-btn.install{background:var(--pine);border-color:var(--pine);color:#fbf8ef;display:none;}
+  .tool-btn.install:hover{background:#1c332a;}
+
+  main{width:100%;max-width:920px;}
+
+  .intro{font-family:"Helvetica Neue",Arial,sans-serif;font-size:14.5px;line-height:1.65;color:var(--ink-soft);margin:20px 2px 26px;max-width:74ch;}
   .intro b{color:var(--pine-dark);}
 
   .dropzone{
-    position:relative;border:2px dashed #b9ad8e;border-radius:4px;background:var(--paper-card);
-    padding:50px 28px;text-align:center;cursor:pointer;transition:border-color .18s ease, background .18s ease;
+    position:relative;border:2px dashed var(--bark);border-radius:6px;background:var(--paper-card);
+    padding:46px 24px;text-align:center;cursor:pointer;transition:border-color .18s ease, background .18s ease, transform .12s ease;
   }
-  .dropzone::before{content:"";position:absolute;inset:8px;border:1px solid #e3dcc7;pointer-events:none;}
-  .dropzone.drag{border-color:var(--pine);background:#fbf8ef;}
+  .dropzone::before{content:"";position:absolute;inset:8px;border:1px solid var(--line);border-radius:3px;pointer-events:none;}
+  .dropzone.drag{border-color:var(--pine);transform:scale(1.005);}
   .dropzone[aria-busy="true"]{opacity:.55;cursor:progress;}
-  .dz-icon{width:54px;height:54px;margin:0 auto 16px;color:var(--bark);display:block;}
-  .dz-title{font-family:"Helvetica Neue",Arial,sans-serif;font-weight:600;font-size:16px;color:var(--pine-dark);margin-bottom:6px;}
-  .dz-sub{font-family:"Helvetica Neue",Arial,sans-serif;font-size:13px;color:#6f6857;}
+  .dz-icon{width:52px;height:52px;margin:0 auto 14px;color:var(--bark);display:block;}
+  .dz-title{font-family:"Helvetica Neue",Arial,sans-serif;font-weight:600;font-size:16.5px;color:var(--pine-dark);margin-bottom:6px;}
+  .dz-sub{font-family:"Helvetica Neue",Arial,sans-serif;font-size:13px;color:var(--ink-soft);}
   .dz-sub em{font-style:normal;color:var(--bark);border-bottom:1px dotted var(--bark);}
   .folder-btn{
-    position:relative;z-index:1;margin-top:18px;background:none;border:1px solid var(--pine);color:var(--pine);
-    padding:9px 18px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:13px;font-weight:600;cursor:pointer;
+    position:relative;z-index:1;margin-top:18px;background:none;border:1px solid var(--pine);color:var(--pine-dark);
+    padding:9px 18px;border-radius:4px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:13px;font-weight:600;cursor:pointer;
   }
   .folder-btn:hover{background:var(--pine);color:#fbf8ef;}
   input[type=file]{display:none;}
 
-  .status-banner{margin-top:22px;padding:14px 18px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:13.5px;line-height:1.6;border-radius:2px;display:none;}
+  .status-banner{margin-top:20px;padding:13px 16px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:13.5px;line-height:1.6;border-radius:4px;display:none;}
   .status-banner.show{display:block;}
-  .status-banner.info{background:#eef1ea;color:#3c4a3f;border:1px solid #c9d4c0;}
-  .status-banner.error{background:#f7e9e6;color:var(--err);border:1px solid #e3c1ba;}
+  .status-banner.info{background:var(--stat-bg);color:var(--ink);border:1px solid var(--line);}
+  .status-banner.error{background:#f7e9e6;color:#a23b2e;border:1px solid #e3c1ba;}
 
-  .progress{margin-top:22px;background:var(--paper-card);border:1px solid var(--line);padding:20px 24px;display:none;font-family:"Helvetica Neue",Arial,sans-serif;}
+  .progress{margin-top:20px;background:var(--paper-card);border:1px solid var(--line);border-radius:4px;padding:20px 24px;display:none;font-family:"Helvetica Neue",Arial,sans-serif;}
   .progress.show{display:block;}
-  .bar{height:10px;background:#ebe5d3;overflow:hidden;}
+  .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;}
   .bar > div{height:100%;width:0;background:var(--pine);transition:width .15s linear;}
-  .p-line{margin:12px 0 0;font-size:13.5px;line-height:1.6;}
-  .p-sub{margin:4px 0 0;font-size:12.5px;color:#6f6857;word-break:break-all;}
-  .cancel-btn{margin-top:14px;background:none;border:1px solid var(--err);color:var(--err);padding:8px 16px;font-size:13px;cursor:pointer;font-family:inherit;}
+  .p-line{margin:12px 0 0;font-size:13.5px;line-height:1.6;font-weight:500;}
+  .p-sub{margin:4px 0 0;font-size:12.5px;color:var(--ink-soft);word-break:break-all;}
+  .cancel-btn{margin-top:14px;background:none;border:1px solid var(--err);color:var(--err);padding:8px 16px;border-radius:4px;font-size:13px;cursor:pointer;font-family:inherit;}
   .cancel-btn:hover{background:var(--err);color:#fff;}
 
-  .result{margin-top:26px;background:var(--paper-card);border:1px solid var(--line);padding:26px 28px;display:none;}
+  .result{margin-top:24px;background:var(--paper-card);border:1px solid var(--line);border-radius:6px;padding:24px 26px;display:none;}
   .result.show{display:block;}
-  .result h2{font-size:20px;margin:0 0 14px;color:var(--pine-dark);}
-  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:14px;margin-bottom:22px;font-family:"Helvetica Neue",Arial,sans-serif;}
-  .stat{border:1px solid var(--line);padding:12px 14px;background:#fbf9f3;}
-  .stat .num{font-size:24px;font-weight:700;color:var(--pine-dark);font-family:"Iowan Old Style",Georgia,serif;}
-  .stat .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6f6857;margin-top:2px;}
+  .result h2{font-size:20px;margin:0 0 16px;color:var(--pine-dark);}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:20px;font-family:"Helvetica Neue",Arial,sans-serif;}
+  .stat{border:1px solid var(--line);border-radius:4px;padding:12px 14px;background:var(--stat-bg);}
+  .stat .num{font-size:22px;font-weight:700;color:var(--pine-dark);font-family:"Iowan Old Style",Georgia,serif;}
+  .stat .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-soft);margin-top:3px;}
   .stat.bad .num{color:var(--err);}
 
-  .notes,.warn-list{margin:0 0 16px;padding:12px 16px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:12.5px;line-height:1.6;}
+  .notes,.warn-list{margin:0 0 16px;padding:12px 16px;border-radius:4px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:12.5px;line-height:1.6;}
   .notes{background:#eaf2e7;border:1px solid #bcdcc3;color:#2f6141;}
   .warn-list{background:#fdf6e8;border:1px solid #ecd9a3;color:#6b5013;}
-  .warn-list.bad{background:#f7e9e6;border-color:#e3c1ba;color:var(--err);}
+  .warn-list.bad{background:#f7e9e6;border-color:#e3c1ba;color:#a23b2e;}
   .notes b,.warn-list b{display:block;margin-bottom:4px;}
   .notes ul,.warn-list ul{margin:0;padding-left:18px;}
   .warn-list li{word-break:break-word;}
 
   .preview{margin:0 0 22px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:12.5px;display:none;}
   .preview.show{display:block;}
-  .preview summary{cursor:pointer;color:var(--pine-dark);font-weight:600;margin-bottom:8px;}
-  .tbl-wrap{max-height:320px;overflow:auto;border:1px solid var(--line);}
-  table{border-collapse:collapse;width:100%;min-width:520px;}
-  th,td{padding:6px 10px;text-align:left;border-bottom:1px solid #eee7d4;white-space:nowrap;}
-  th{position:sticky;top:0;background:#f1ecdd;color:#4b463c;font-weight:600;}
+  .preview summary{cursor:pointer;color:var(--pine-dark);font-weight:600;margin-bottom:10px;user-select:none;}
+  .preview-controls{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;align-items:center;}
+  .preview-controls select, .preview-controls input{
+    padding:7px 10px;border:1px solid var(--line);border-radius:4px;background:var(--stat-bg);color:var(--ink);font-size:12.5px;
+  }
+  .tbl-wrap{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:4px;}
+  table{border-collapse:collapse;width:100%;min-width:620px;}
+  th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--row-border);white-space:nowrap;vertical-align:middle;}
+  th{position:sticky;top:0;background:var(--th-bg);color:var(--ink);font-weight:600;z-index:1;}
   td.n,th.n{text-align:right;}
-  tr.flag td{background:#fdf0d5;}
+  tr.flag td{background:var(--flag-bg);}
+  .bc-thumb{height:28px;background:#fff;padding:2px 4px;border-radius:2px;border:1px solid #ddd;display:block;}
 
   .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
   .download-btn{
-    display:inline-flex;align-items:center;gap:10px;background:var(--pine);color:#fbf8ef;border:none;
-    padding:14px 24px;font-family:"Helvetica Neue",Arial,sans-serif;font-weight:600;font-size:14.5px;cursor:pointer;transition:background .15s ease;
+    display:inline-flex;align-items:center;gap:10px;background:#2c4a3b;color:#fbf8ef;border:none;border-radius:4px;
+    padding:14px 22px;font-family:"Helvetica Neue",Arial,sans-serif;font-weight:600;font-size:14.5px;cursor:pointer;text-decoration:none;transition:background .15s ease;
   }
-  .download-btn:hover{background:var(--pine-dark);}
-  .download-btn.secondary{background:none;color:var(--pine);border:1px solid var(--pine);}
+  .download-btn:hover{background:#1c332a;}
+  .download-btn.secondary{background:none;color:var(--pine-dark);border:1px solid var(--pine);}
   .download-btn.secondary:hover{background:var(--pine);color:#fbf8ef;}
   .download-btn svg{width:18px;height:18px;}
-  .reset-btn{background:none;border:1px solid var(--line);color:#5c5645;padding:13px 20px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:13.5px;cursor:pointer;}
-  .reset-btn:hover{border-color:var(--bark);color:var(--bark);}
 
-  details.tech{margin-top:34px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:12.5px;color:#6f6857;}
-  details.tech summary{cursor:pointer;user-select:none;}
-  details.tech .body{margin-top:10px;line-height:1.7;max-width:62ch;}
-  footer{margin-top:60px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:11.5px;color:#7d765f;text-align:center;}
+  details.tech{margin-top:32px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:12.5px;color:var(--ink-soft);}
+  details.tech summary{cursor:pointer;user-select:none;font-weight:600;}
+  details.tech .body{margin-top:10px;line-height:1.7;max-width:70ch;}
+  footer{margin-top:54px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:11.5px;color:var(--ink-soft);text-align:center;}
 
-  .spinner{width:14px;height:14px;border:2px solid rgba(60,90,75,.25);border-top-color:#2c4a3b;border-radius:50%;animation:spin .7s linear infinite;display:inline-block;vertical-align:-2px;margin-right:6px;}
+  .spinner{width:14px;height:14px;border:2px solid rgba(60,90,75,.25);border-top-color:var(--pine);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;vertical-align:-2px;margin-right:6px;}
   @keyframes spin{to{transform:rotate(360deg);}}
-  @media (prefers-reduced-motion:reduce){.spinner{animation:none;} .bar > div{transition:none;}}
-  @media (max-width:600px){.dropzone{padding:36px 16px;}}
+  @media (max-width:600px){
+    .dropzone{padding:34px 16px;}
+    .download-btn{width:100%;justify-content:center;}
+  }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>İstif Ebat Listesi</h1>
-  <div class="sub">PDF → Excel Dönüştürücü</div>
+  <div class="brand">
+    <img src="./icon.svg" alt="İstif Barkod Simgesi" class="brand-icon">
+    <div>
+      <h1>İstif Ebat Listesi</h1>
+      <div class="sub">PDF → PNG Barkodlu Tek Excel</div>
+    </div>
+  </div>
+  <div class="header-tools">
+    <button type="button" class="tool-btn install" id="installBtn">📲 Uygulamayı Kur</button>
+    <button type="button" class="tool-btn" id="themeBtn" title="Açık / Koyu Tema">🌓 Tema</button>
+  </div>
 </header>
 
 <main>
   <p class="intro">
-    ORBİS İstif Ebat Listesi PDF'lerini tek tek ya da <b>binlercesini birden</b> yükleyin
-    (dosya veya klasör sürükleyebilirsiniz). Her PDF için şablonla <b>birebir aynı biçimde ayrı bir
-    Excel</b> üretilir; hepsi <b>tek ZIP</b> olarak iner. ZIP'in içine her PDF'in durumunu gösteren
-    bir rapor da konur. Her şey tarayıcınızda çalışır; dosyalarınız hiçbir sunucuya yüklenmez.
+    ORBİS İstif Ebat Listesi PDF'lerini tek tek ya da <b>binlercesini birden</b> yükleyin.
+    Tüm PDF'ler <b>tek bir Excel çalışma kitabında</b> toplanır: İlk sekmede (<b>TUM_ISTIFLER</b>) tüm kayıtlar
+    birleşik listelenir, devamındaki her sekmede ise ilgili PDF'in ayrı tablosu yer alır.
+    Barkodlar font gerektirmeden <b>net PNG görselleri</b> olarak doğrudan hücrelerin içine gömülür.
   </p>
 
   <div class="dropzone" id="dropzone" tabindex="0" role="button"
@@ -148,7 +196,7 @@
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barBox"><div id="barFill"></div></div>
     <p class="p-line" id="pLine"></p>
     <p class="p-sub" id="pSub"></p>
-    <button type="button" class="cancel-btn" id="cancelBtn">İptal et ve şimdiye kadarkini indir</button>
+    <button type="button" class="cancel-btn" id="cancelBtn">İptal et ve şimdiye kadarkini oluştur</button>
   </div>
 
   <div class="result" id="result">
@@ -156,37 +204,34 @@
     <div class="stat-grid" id="statGrid"></div>
     <div id="noteArea"></div>
     <div id="warnArea"></div>
+
     <details class="preview" id="previewBox">
-      <summary>Okunan satırları önizle</summary>
+      <summary>Okunan satırları ve üretilen barkodları önizle</summary>
+      <div class="preview-controls">
+        <select id="previewSheetSelect" aria-label="Önizlenecek PDF seçin"></select>
+        <input type="search" id="previewSearch" placeholder="İstif No veya Barkod ara…">
+      </div>
       <div class="tbl-wrap"><table id="previewTable"></table></div>
     </details>
+
     <div class="actions" id="dlArea"></div>
   </div>
 
   <details class="tech">
-    <summary>Bu araç nasıl çalışır?</summary>
+    <summary>Uygulama özellikleri ve çalışma mantığı</summary>
     <div class="body">
-      PDF'ler sırayla, tek tek işlenir (bellek şişmesin diye). Her PDF PDF.js ile metne çevrilir;
-      İstif No, Barkod No, Çap, Boy, Adet ve Hacim ayrıştırılır. Birleşen sütunlar hacim formülüyle
-      (π/4 · çap² · boy · adet) doğrulanarak ayrılır. Okunan adet ve hacim, PDF'teki "GENEL TOPLAM"
-      ile karşılaştırılır. Excel dosyası şablonun biçimi korunarak üretilir ve ZIP'e eklenir.
-      Excel dosyaları PDF'in adıyla kaydedilir (aynı ad varsa sonuna -2, -3 eklenir). Okunamayan
-      PDF'ler ZIP'e girmez, raporda nedeniyle listelenir. Çok büyük işlerde ZIP, bellek güvenliği için
-      2500 dosyalık parçalara bölünür.<br><br>
-      <b>İpucu:</b> İşlem sürerken sekmeyi kapatmayın ve başka sekmede de olsa açık tutun.
-      Yaklaşık hız dakikada 300–800 PDF'tir; 2000 PDF birkaç dakika sürer.
-      Barkodların görünmesi için bilgisayarda "Code 3 de 9" fontu kurulu olmalıdır.
+      • <b>Tek Çalışma Kitabı Mimarisi:</b> Yüklenen tüm PDF'ler tek bir <code>.xlsx</code> dosyasında birleştirilir. İlk sekme tüm kayıtları alt alta toplar; sonraki her sekme kendi PDF adıyla oluşturulur.<br>
+      • <b>Font Bağımsız PNG Barkodlar:</b> Barkodlar numarasız Code 128 PNG görseli olarak üretilir ve Excel hücrelerinin içine sabitlenir. Bilgisayarda veya telefonda ekstra barkod fontu kurulu olmasına gerek yoktur.<br>
+      • <b>Çevrimdışı &amp; Kurulabilir (PWA):</b> Sağ üstteki <i>Uygulamayı Kur</i> butonuyla veya tarayıcı menüsünden <i>Ana Ekrana Ekle</i> seçeneğiyle telefon ve bilgisayarınıza kurabilir, internetsiz ortamda bile kullanabilirsiniz.<br>
+      • <b>Tam Gizlilik:</b> Tüm işlemler cihazınızın tarayıcısında gerçekleşir, hiçbir dosya sunucuya gönderilmez.
     </div>
   </details>
 </main>
 
-<footer>İşletme içi kullanım için hazırlanmıştır · veriler yalnızca tarayıcınızda işlenir</footer>
+<footer>İşletme içi kullanım için hazırlanmıştır · Veriler yalnızca cihazınızda işlenir</footer>
 
-<noscript><p style="font-family:sans-serif;color:#a23b2e">Bu araç için JavaScript gereklidir.</p></noscript>
-
-<script src="template-data.js"></script>
-<script src="xlsx-builder.js"></script>
-<script src="parser.js"></script>
+<script src="./parser.js"></script>
+<script src="./xlsx-builder.js"></script>
 <script>
 (function(){
 'use strict';
@@ -195,17 +240,49 @@ const dropzone = $('dropzone'), fileInput = $('fileInput'), folderInput = $('fol
 const statusBanner = $('statusBanner'), progressEl = $('progress'), barFill = $('barFill'), barBox = $('barBox');
 const pLine = $('pLine'), pSub = $('pSub'), cancelBtn = $('cancelBtn');
 const resultEl = $('result'), statGrid = $('statGrid'), noteArea = $('noteArea'), warnArea = $('warnArea');
-const previewBox = $('previewBox'), previewTable = $('previewTable'), dlArea = $('dlArea');
+const previewBox = $('previewBox'), previewTable = $('previewTable'), previewSheetSelect = $('previewSheetSelect'), previewSearch = $('previewSearch');
+const dlArea = $('dlArea'), installBtn = $('installBtn'), themeBtn = $('themeBtn');
 
-const MAX_PER_ZIP = 2500;      // ZIP parçası başına en fazla Excel (bellek güvenliği)
-const PREVIEW_LIMIT = 500;
-const MAX_LISTED = 30;         // ekranda listelenecek sorunlu dosya sayısı
+const PREVIEW_LIMIT = 300;
+const MAX_LISTED = 30;
 const collator = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
 
 let busy = false, cancelled = false;
 let downloadUrls = [];
 let wakeLock = null;
+let parsedItemsGlobal = [];
+let deferredPrompt = null;
 
+// ---------- Tema ve PWA Kurulum ----------
+const savedTheme = localStorage.getItem('istif_theme');
+if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+themeBtn.addEventListener('click', () => {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  localStorage.setItem('istif_theme', isDark ? 'light' : 'dark');
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  installBtn.style.display = 'inline-flex';
+});
+
+installBtn.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  installBtn.style.display = 'none';
+});
+
+// ---------- Yardımcılar ----------
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt3 = n => n.toLocaleString('tr-TR', {minimumFractionDigits:3, maximumFractionDigits:3});
 const fmtInt = n => n.toLocaleString('tr-TR');
@@ -216,34 +293,23 @@ const spin = '<span class="spinner" aria-hidden="true"></span>';
 function showStatus(html, type){ statusBanner.className = 'status-banner show ' + type; statusBanner.innerHTML = html; }
 function clearStatus(){ statusBanner.className = 'status-banner'; statusBanner.innerHTML = ''; }
 
-if (typeof pdfjsLib === 'undefined' || typeof JSZip === 'undefined' || !window.IstifParser ||
-    typeof buildWorkbook !== 'function' || typeof TEMPLATE_XLSX_BASE64 === 'undefined') {
-  showStatus('Gerekli bileşenler yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin. ' +
-    '(template-data.js, xlsx-builder.js ve parser.js dosyalarının index.html ile aynı klasörde olduğundan emin olun.)', 'error');
+if (typeof pdfjsLib === 'undefined' || typeof JSZip === 'undefined' || typeof JsBarcode === 'undefined' ||
+    !window.IstifParser || typeof buildUnifiedWorkbook !== 'function') {
+  showStatus('Gerekli bileşenler yüklenemedi. İlk açılışta internet bağlantınızı kontrol edip sayfayı yenileyin.', 'error');
 } else {
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
 
-// ---------- yardımcılar ----------
-function listBox(cls, title, items, total){
+function listBox(cls, title, items){
   const shown = items.slice(0, MAX_LISTED).map(i => '<li>' + esc(i) + '</li>').join('');
-  const rest = (total || items.length) - Math.min(items.length, MAX_LISTED);
-  const more = rest > 0 ? '<li>… ve ' + fmtInt(rest) + ' madde daha (tamamı raporda)</li>' : '';
+  const rest = items.length - Math.min(items.length, MAX_LISTED);
+  const more = rest > 0 ? '<li>… ve ' + fmtInt(rest) + ' madde daha (tamamı CSV raporda)</li>' : '';
   return '<div class="' + cls + '"><b>' + esc(title) + '</b><ul>' + shown + more + '</ul></div>';
 }
 
 function csvCell(v){ return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"'; }
 function toCsv(rows){ return '\uFEFF' + rows.map(r => r.map(csvCell).join(';')).join('\r\n'); }
 
-function sanitizeBase(name){
-  return name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 120) || 'istif';
-}
-function uniqueName(base, used){
-  let n = base, i = 2;
-  while (used.has(n.toLowerCase())) n = base + '-' + (i++);
-  used.add(n.toLowerCase());
-  return n + '.xlsx';
-}
 function stamp(){
   const d = new Date(), p = n => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
@@ -257,10 +323,12 @@ function fmtDuration(sec){
 function resetAll(){
   downloadUrls.forEach(u => URL.revokeObjectURL(u));
   downloadUrls = [];
+  parsedItemsGlobal = [];
   resultEl.classList.remove('show');
   progressEl.classList.remove('show');
   previewBox.classList.remove('show');
   previewBox.open = false;
+  previewSearch.value = '';
   noteArea.innerHTML = warnArea.innerHTML = previewTable.innerHTML = dlArea.innerHTML = statGrid.innerHTML = '';
   clearStatus();
 }
@@ -275,17 +343,65 @@ function addDownload(label, blob, name, secondary){
   dlArea.appendChild(a);
 }
 
-function renderPreview(records){
-  const rows = records.slice(0, PREVIEW_LIMIT).map(r =>
-    '<tr' + (r.volWarn ? ' class="flag"' : '') + '><td>' + esc(r.istifNo) + '</td><td>' + esc(r.barkod) +
-    '</td><td class="n">' + r.cap + '</td><td class="n">' + String(r.boy).replace('.', ',') +
-    '</td><td class="n">' + r.adet + '</td><td class="n">' + r.hacim.toFixed(3).replace('.', ',') + '</td></tr>').join('');
-  previewTable.innerHTML = '<thead><tr><th>İstif No</th><th>Barkod No</th><th class="n">Çap</th><th class="n">Boy</th><th class="n">Adet</th><th class="n">Hacim</th></tr></thead><tbody>' + rows +
-    (records.length > PREVIEW_LIMIT ? '<tr><td colspan="6">… ilk ' + PREVIEW_LIMIT + ' satır gösterildi</td></tr>' : '') + '</tbody>';
+// Canlı önizleme için küçük PNG barkod üretici
+const previewCanvas = document.createElement('canvas');
+function getBarcodeThumbUrl(code){
+  try {
+    JsBarcode(previewCanvas, code, {
+      format: 'CODE128',
+      displayValue: false,
+      width: 1.5,
+      height: 30,
+      margin: 2,
+      background: '#ffffff',
+      lineColor: '#000000'
+    });
+    return previewCanvas.toDataURL('image/png');
+  } catch (e) {
+    return '';
+  }
+}
+
+function updatePreviewTable(){
+  if (!parsedItemsGlobal.length) return;
+  const idx = parseInt(previewSheetSelect.value, 10) || 0;
+  const q = previewSearch.value.trim().toLowerCase();
+  const item = parsedItemsGlobal[idx] || parsedItemsGlobal[0];
+  let recs = item.records;
+  if (q) {
+    recs = recs.filter(r => r.istifNo.toLowerCase().includes(q) || r.barkod.toLowerCase().includes(q));
+  }
+  const rows = recs.slice(0, PREVIEW_LIMIT).map(r => {
+    const thumb = getBarcodeThumbUrl(r.barkod);
+    return '<tr' + (r.volWarn ? ' class="flag"' : '') + '>' +
+      '<td>' + esc(r.istifNo) + '</td>' +
+      '<td>' + esc(r.barkod) + '</td>' +
+      '<td>' + (thumb ? '<img src="' + thumb + '" alt="" class="bc-thumb">' : '-') + '</td>' +
+      '<td class="n">' + r.cap + '</td>' +
+      '<td class="n">' + String(r.boy).replace('.', ',') + '</td>' +
+      '<td class="n">' + r.adet + '</td>' +
+      '<td class="n">' + r.hacim.toFixed(3).replace('.', ',') + '</td></tr>';
+  }).join('');
+
+  previewTable.innerHTML = '<thead><tr><th>İstif No</th><th>Barkod No</th><th>Barkod PNG</th><th class="n">Çap</th><th class="n">Boy</th><th class="n">Adet</th><th class="n">Hacim</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="7">Eşleşen kayıt bulunamadı.</td></tr>') +
+    (recs.length > PREVIEW_LIMIT ? '<tr><td colspan="7">… ilk ' + PREVIEW_LIMIT + ' satır gösterildi</td></tr>' : '') + '</tbody>';
+}
+
+previewSheetSelect.addEventListener('change', updatePreviewTable);
+previewSearch.addEventListener('input', updatePreviewTable);
+
+function setupPreview(items){
+  if (!items.length) return;
+  parsedItemsGlobal = items;
+  previewSheetSelect.innerHTML = items.map((it, idx) =>
+    '<option value="' + idx + '">' + esc(it.fileName) + ' (' + it.records.length + ' satır)</option>'
+  ).join('');
+  updatePreviewTable();
   previewBox.classList.add('show');
 }
 
-// ---------- klasör sürükle-bırak ----------
+// ---------- Klasör Sürükle-Bırak ----------
 async function walkEntry(entry, out){
   if (entry.isFile) {
     if (/\.pdf$/i.test(entry.name)) out.push(await new Promise((res, rej) => entry.file(res, rej)));
@@ -299,49 +415,42 @@ async function walkEntry(entry, out){
   }
 }
 
-// ---------- ana işlem ----------
+// ---------- Ana İşlem ----------
 async function handleFiles(fileList){
   if (busy) { showStatus('Önceki işlem sürüyor, bitmesini bekleyin.', 'info'); return; }
   const files = fileList.filter(isPdf).sort((a, b) => collator.compare(a.name, b.name));
   if (!files.length) { showStatus('PDF dosyası bulunamadı.', 'error'); return; }
 
   busy = true; cancelled = false;
-  cancelBtn.disabled = false; cancelBtn.textContent = 'İptal et ve şimdiye kadarkini indir';
+  cancelBtn.disabled = false; cancelBtn.textContent = 'İptal et ve şimdiye kadarkini oluştur';
   dropzone.setAttribute('aria-busy', 'true');
   resetAll();
   try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { wakeLock = null; }
 
   const total = files.length;
   const t0 = performance.now();
-  const used = new Set();
   const barkodSeen = new Map();
-  const dupRows = [];
-  const report = [['PDF', 'Excel', 'Durum', 'Sayfa', 'Satır', 'Adet', 'Hacim (m3)', 'Notlar']];
-  const problems = [];       // ekranda gösterilecek: {level, text}
-  let nOk = 0, nWarn = 0, nErr = 0, sumRows = 0, sumAdet = 0, sumHacim = 0, nExcel = 0, done = 0;
-  let singleRecords = null, singleBytes = null, singleName = '';
-  let zip = new JSZip(), inZip = 0;
-  const parts = [];
-
-  async function flushZip(extra){
-    if (extra) extra(zip);
-    if (!inZip && !extra) return;
-    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true });
-    parts.push({ blob, count: inZip });
-    zip = new JSZip(); inZip = 0;
-  }
+  const report = [['PDF Dosyası', 'Durum', 'Sayfa', 'Satır', 'Adet', 'Hacim (m3)', 'Tarih', 'Notlar']];
+  const problems = [];
+  const validItems = [];
+  let nOk = 0, nWarn = 0, nErr = 0, sumRows = 0, sumAdet = 0, sumHacim = 0, done = 0;
 
   let lastPaint = 0;
-  function paint(force, current){
+  function paint(force, current, customMsg){
     const now = performance.now();
     if (!force && now - lastPaint < 120) return;
     lastPaint = now;
     const pct = Math.round(done / total * 100);
     barFill.style.width = pct + '%';
     barBox.setAttribute('aria-valuenow', pct);
+    if (customMsg) {
+      pLine.innerHTML = spin + customMsg;
+      pSub.textContent = current || '';
+      return;
+    }
     const el = (now - t0) / 1000;
     const eta = done > 5 ? el / done * (total - done) : null;
-    pLine.innerHTML = spin + fmtInt(done) + ' / ' + fmtInt(total) + ' PDF işlendi · ' + fmtInt(nWarn) + ' uyarı · ' + fmtInt(nErr) + ' hata' +
+    pLine.innerHTML = spin + fmtInt(done) + ' / ' + fmtInt(total) + ' PDF okundu · ' + fmtInt(sumRows) + ' satır · ' + fmt3(sumHacim) + ' m³' +
       (eta !== null ? ' · kalan ≈ ' + fmtDuration(eta) : '');
     pSub.textContent = current || '';
   }
@@ -353,12 +462,13 @@ async function handleFiles(fileList){
   for (let i = 0; i < total; i++) {
     if (cancelled) break;
     const f = files[i];
-    let status = 'Tamam', excelName = '', pages = '', rows = '', adet = '', hacim = '';
+    let status = 'Tamam', pages = '', rows = '', adet = '', hacim = '', tarih = '';
     const notes = [];
     try {
       const buf = await f.arrayBuffer();
       const r = await IstifParser.parsePdf(pdfjsLib, buf);
       pages = r.pageCount;
+      tarih = (r.meta && r.meta.date) || '';
       if (r.scanned) {
         status = 'Hata'; notes.push('Okunabilir metin yok (taranmış resim olabilir). Orijinal ORBİS PDF\'ini kullanın.');
       } else if (!r.records.length) {
@@ -373,35 +483,29 @@ async function handleFiles(fileList){
         }
         if (r.unparsed.length) {
           status = 'Uyarı';
-          notes.push(r.unparsed.length + ' satır ayrıştırılamadı: ' + r.unparsed.slice(0, 3).join(' | '));
+          notes.push(r.unparsed.length + ' satır ayrıştırılamadı.');
         }
         const vw = r.records.filter(x => x.volWarn).length;
         if (vw) { status = 'Uyarı'; notes.push(vw + ' satırda hacim çap/boy formülüyle uyuşmuyor.'); }
-        const merged = r.records.filter(x => x.merged).length;
-        if (merged) notes.push(merged + ' satırda birleşik sütun düzeltildi.');
 
-        // yinelenen barkodlar (dosyalar arası ve dosya içi)
         let dupHere = 0;
         for (const rec of r.records) {
           const first = barkodSeen.get(rec.barkod);
           if (first === undefined) barkodSeen.set(rec.barkod, f.name);
-          else { dupHere++; if (dupRows.length < 50000) dupRows.push([rec.barkod, first, f.name]); }
+          else dupHere++;
         }
-        if (dupHere) { status = 'Uyarı'; notes.push(dupHere + ' yinelenen barkod (bkz. yinelenen_barkodlar.csv).'); }
+        if (dupHere) { status = 'Uyarı'; notes.push(dupHere + ' yinelenen barkod tespit edildi.'); }
 
-        const wb = await buildWorkbook(r.records, total === 1 ? 'blob' : 'uint8array');
-        wb.warnings.forEach(w => notes.push(w));
-        excelName = uniqueName(sanitizeBase(f.name), used);
         rows = r.records.length;
         adet = r.records.reduce((s, x) => s + x.adet, 0);
         hacim = Math.round(r.records.reduce((s, x) => s + x.hacim, 0) * 1000) / 1000;
-        sumRows += rows; sumAdet += adet; sumHacim += hacim; nExcel++;
-        if (total === 1) { singleRecords = r.records; singleBytes = wb.blob; singleName = excelName; }
-        else {
-          zip.file(excelName, wb.blob, { binary: true, compression: 'STORE' });
-          inZip++;
-          if (inZip >= MAX_PER_ZIP) await flushZip();
-        }
+        sumRows += rows; sumAdet += adet; sumHacim += hacim;
+
+        validItems.push({
+          fileName: f.name,
+          records: r.records,
+          meta: r.meta
+        });
       }
     } catch (err) {
       console.error(f.name, err);
@@ -410,65 +514,69 @@ async function handleFiles(fileList){
 
     if (status === 'Hata') nErr++; else if (status === 'Uyarı') nWarn++; else nOk++;
     if (status !== 'Tamam') problems.push({ level: status, text: f.name + ': ' + notes.join(' ') });
-    report.push([f.name, excelName, status, pages, rows, adet, rows === '' ? '' : fmt3(hacim), notes.join(' ')]);
+    report.push([f.name, status, pages, rows, adet, rows === '' ? '' : fmt3(hacim), tarih, notes.join(' ')]);
     done++;
     paint(false, f.name);
-    if (i % 5 === 4) await tick();   // arayüze nefes aldır
+    if (i % 5 === 4) await tick();
   }
 
-  // ---------- bitiş ----------
-  paint(true, '');
-  const elapsed = (performance.now() - t0) / 1000;
+  // ---------- Excel Oluşturma ----------
   try {
-    if (total > 1 && nExcel > 0) {
-      const csv = toCsv(report);
-      const dupCsv = dupRows.length ? toCsv([['Barkod', 'İlk görüldüğü PDF', 'Tekrar eden PDF']].concat(dupRows)) : null;
-      await flushZip(z => {
-        z.file('_rapor.csv', csv);
-        if (dupCsv) z.file('yinelenen_barkodlar.csv', dupCsv);
-      });
-    }
-
     const stampStr = stamp();
-    if (total === 1 && singleBytes) {
-      addDownload('Excel dosyasını indir', singleBytes, singleName);
-      renderPreview(singleRecords);
-    } else if (parts.length) {
-      parts.forEach((p, idx) => {
-        const suffix = parts.length > 1 ? '_' + (idx + 1) + '-' + parts.length : '';
-        addDownload('ZIP indir' + (parts.length > 1 ? ' (' + (idx + 1) + '/' + parts.length + ')' : '') + ' · ' + fmtInt(p.count) + ' Excel',
-          p.blob, 'istif_excel_' + stampStr + suffix + '.zip');
+    let wbResult = null;
+    if (validItems.length > 0) {
+      paint(true, 'PNG barkodlar üretiliyor ve çok sekmeli Excel derleniyor…', 'Excel çalışma kitabı oluşturuluyor…');
+      await tick();
+      wbResult = await buildUnifiedWorkbook(validItems, (cur, tot) => {
+        paint(false, `Sayfa oluşturuluyor: ${cur} / ${tot}`, 'Excel sayfaları ve PNG barkodlar paketleniyor…');
       });
-    }
-    if (total > 1) {
-      addDownload('Raporu indir (CSV)', new Blob([toCsv(report)], { type: 'text/csv;charset=utf-8' }), 'istif_rapor_' + stampStr + '.csv', true);
+
+      const excelFileName = validItems.length === 1
+        ? validItems[0].fileName.replace(/\.pdf$/i, '') + '_barkodlu.xlsx'
+        : 'Istif_Ebat_Listesi_' + stampStr + '.xlsx';
+
+      addDownload(
+        'Tek Excel İndir (' + fmtInt(wbResult.sheetCount) + ' Sekme · PNG Barkodlu)',
+        wbResult.blob,
+        excelFileName
+      );
+      setupPreview(validItems);
     }
 
+    if (total > 1) {
+      addDownload('Kontrol Raporunu İndir (CSV)', new Blob([toCsv(report)], { type: 'text/csv;charset=utf-8' }), 'istif_rapor_' + stampStr + '.csv', true);
+    }
+
+    const elapsed = (performance.now() - t0) / 1000;
     const errs = problems.filter(p => p.level === 'Hata').map(p => p.text);
     const warns = problems.filter(p => p.level === 'Uyarı').map(p => p.text);
-    $('resultTitle').textContent = cancelled ? 'İptal edildi — şimdiye kadarki işlenenler hazır' : 'Dönüştürme tamamlandı (' + fmtDuration(elapsed) + ')';
+
+    $('resultTitle').textContent = cancelled ? 'İptal edildi — işlenen kayıtlar hazır' : 'Dönüştürme tamamlandı (' + fmtDuration(elapsed) + ')';
     statGrid.innerHTML =
-      '<div class="stat"><div class="num">' + fmtInt(done) + (cancelled ? ' / ' + fmtInt(total) : '') + '</div><div class="lbl">PDF işlendi</div></div>' +
-      '<div class="stat"><div class="num">' + fmtInt(nExcel) + '</div><div class="lbl">Excel üretildi</div></div>' +
-      '<div class="stat"><div class="num">' + fmtInt(sumRows) + '</div><div class="lbl">Toplam satır</div></div>' +
-      '<div class="stat"><div class="num">' + fmt3(sumHacim) + '</div><div class="lbl">Toplam hacim (m³)</div></div>' +
-      '<div class="stat"><div class="num">' + fmtInt(nWarn) + '</div><div class="lbl">Uyarılı</div></div>' +
-      '<div class="stat' + (nErr ? ' bad' : '') + '"><div class="num">' + fmtInt(nErr) + '</div><div class="lbl">Hatalı (Excel yok)</div></div>';
-    noteArea.innerHTML = (nOk === done && done > 0 && nExcel > 0)
-      ? '<div class="notes"><b>Kontroller</b>Tüm PDF\'ler okundu; adet ve hacim toplamları PDF genel toplamlarıyla eşleşti.</div>' : '';
+      '<div class="stat"><div class="num">' + fmtInt(validItems.length) + ' / ' + fmtInt(total) + '</div><div class="lbl">Başarılı PDF</div></div>' +
+      '<div class="stat"><div class="num">' + (wbResult ? fmtInt(wbResult.sheetCount) : '0') + '</div><div class="lbl">Excel Sekmesi</div></div>' +
+      '<div class="stat"><div class="num">' + fmtInt(sumRows) + '</div><div class="lbl">Toplam Satır</div></div>' +
+      '<div class="stat"><div class="num">' + fmtInt(sumAdet) + '</div><div class="lbl">Toplam Adet</div></div>' +
+      '<div class="stat"><div class="num">' + fmt3(sumHacim) + '</div><div class="lbl">Toplam Hacim (m³)</div></div>' +
+      '<div class="stat' + (nErr ? ' bad' : '') + '"><div class="num">' + fmtInt(nErr) + '</div><div class="lbl">Hatalı PDF</div></div>';
+
+    noteArea.innerHTML = (validItems.length > 0)
+      ? '<div class="notes"><b>Çıktı Özeti</b>1. sekmede (<b>TUM_ISTIFLER</b>) tüm kayıtlar birleştirildi; devamındaki <b>' + fmtInt(validItems.length) + ' sekmede</b> her PDF ayrı tablo olarak oluşturuldu. Toplam <b>' + fmtInt(wbResult.uniqueBarcodes) + '</b> adet benzersiz PNG barkod hücrelere gömüldü.</div>'
+      : '';
+
     warnArea.innerHTML =
-      (errs.length ? listBox('warn-list bad', 'Excel üretilemeyen PDF\'ler (' + fmtInt(errs.length) + ')', errs) : '') +
-      (warns.length ? listBox('warn-list', 'Uyarılı PDF\'ler (' + fmtInt(warns.length) + ') — Excel üretildi, kontrol edin', warns) : '');
+      (errs.length ? listBox('warn-list bad', 'Okunamayan PDF\'ler (' + fmtInt(errs.length) + ')', errs) : '') +
+      (warns.length ? listBox('warn-list', 'Uyarılı PDF\'ler (' + fmtInt(warns.length) + ') — Excel\'e eklendi, kontrol edin', warns) : '');
+
     progressEl.classList.remove('show');
     clearStatus();
-    if (nExcel === 0) showStatus('Hiçbir PDF\'ten Excel üretilemedi. Ayrıntı aşağıda.', 'error');
+    if (validItems.length === 0) showStatus('Hiçbir PDF\'ten veri okunamadı. Ayrıntı aşağıda.', 'error');
     resultEl.classList.add('show');
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (err) {
     console.error(err);
     progressEl.classList.remove('show');
-    showStatus('ZIP hazırlanırken hata oluştu: ' + esc(err && err.message ? err.message : String(err)) +
-      '. Bellek yetersiz olabilir; PDF\'leri daha küçük gruplar halinde deneyin.', 'error');
+    showStatus('Excel oluşturulurken hata oluştu: ' + esc(err && err.message ? err.message : String(err)), 'error');
   } finally {
     busy = false;
     dropzone.removeAttribute('aria-busy');
@@ -478,15 +586,14 @@ async function handleFiles(fileList){
   }
 }
 
-// ---------- olaylar ----------
+// ---------- Olay Dinleyicileri ----------
 ['dragenter','dragover'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('drag'); }));
 ['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('drag'); }));
 dropzone.addEventListener('drop', e => {
   const items = e.dataTransfer.items;
   if (items && items.length && typeof items[0].webkitGetAsEntry === 'function') {
-    // entry'ler olay içinde, eşzamanlı alınmalı
     const entries = Array.from(items).map(i => i.webkitGetAsEntry()).filter(Boolean);
-    showStatus(spin + 'Dosyalar taranıyor…', 'info');
+    showStatus(spin + 'Klasör taranıyor…', 'info');
     (async () => {
       const out = [];
       try { for (const en of entries) await walkEntry(en, out); }
