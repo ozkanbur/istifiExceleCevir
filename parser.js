@@ -1,26 +1,22 @@
-/* parser.js — ORBİS "İstif Ebat Listesi" PDF ayrıştırıcı (tarayıcı + Node)
- *
- * Gerçek PDF'lerden öğrenilenler:
- *  - Satır: "2026 / 738 A02606564 21 3.5 1 0,121"
- *  - Boy noktalı (3.5), Hacim virgüllü (0,121)
- *  - Sayfa geçişlerinde bazı satırlarda sütunlar birleşebiliyor ("24 4 1" -> "2441",
- *    "25 3.5 1" -> "253.51"). Hacim = π/4 · çap² · boy · adet formülüyle doğrulanır,
- *    böylece birleşik sütunlar güvenle yeniden ayrılır.
- *  - Son satır: "GENEL TOPLAM 153 28,472" -> sonuçla karşılaştırılır.
+/* parser.js — ORBİS "İstif Ebat Listesi" PDF ayrıştırıcı (v2.0)
+ * - Satır ayrıştırma, birleşik sütun hacim doğrulama (π/4 · d² · L · n)
+ * - Üst bilgi çıkarımı (Tarih, İşletme/Depo, Ağaç/Emval Türü, Genel Toplam)
+ * - Çap ve Boy sınıf dağılım analizi
  */
 (function (root) {
   'use strict';
 
-  const START_RE = /(\d{4})\s*\/\s*(\d+)\s+([A-Za-z][A-Za-z0-9]{5,14})(?=\s|$)/g;
+  // Harf veya rakamla başlayan 6-16 karakterli barkodları destekler
+  const START_RE = /(\d{4})\s*\/\s*(\d+)\s+([A-Za-z0-9][A-Za-z0-9\-]{5,15})(?=\s|$)/g;
   const DEC_RE = /\d+[.,]\d+/g;
-  const VOL_TOL_ACCEPT = 0.003; // birleşik sütun ayrıştırmada kabul toleransı
-  const VOL_TOL_WARN = 0.002;   // bunun üstü "kontrol edin" uyarısı
+  const VOL_TOL_ACCEPT = 0.003;
+  const VOL_TOL_WARN = 0.002;
 
   const num = s => parseFloat(String(s).replace(',', '.'));
   const expectedVolume = (cap, boy, adet) =>
     Math.PI / 4 * Math.pow(cap / 100, 2) * boy * adet;
 
-  // ---- 1) PDF -> satırlar --------------------------------------------------
+  // ---- 1) PDF -> koordinat bazlı satırlar ------------------------------------
   async function extractLines(pdf) {
     const lines = [];
     let itemCount = 0;
@@ -44,7 +40,7 @@
       const pageLines = [];
       for (const it of items) {
         const last = pageLines[pageLines.length - 1];
-        const tol = Math.max(2, it.h * 0.4); // yazı boyutuna bağlı tolerans
+        const tol = Math.max(2, it.h * 0.4);
         if (last && Math.abs(last.y - it.y) <= tol) last.items.push(it);
         else pageLines.push({ y: it.y, items: [it] });
       }
@@ -70,7 +66,6 @@
     ) {
       return { cap: +tokens[0], boy: num(tokens[1]), adet: +tokens[2], merged: false };
     }
-    // Birleşik sütun: tüm olası bölünmeleri dene, hacme en uyanı seç
     const J = tokens.join('');
     if (!/^[\d.,]+$/.test(J)) return null;
     let best = null;
@@ -130,20 +125,25 @@
 
   function parseHeader(lines) {
     const text = lines.map(l => l.text).join('\n');
-    const dateM = text.match(/İstif Tarihi\s*:\s*([0-9./]+)/);
+    const dateM = text.match(/İstif Tarihi\s*:\s*([0-9./\-]+)/i);
+    const depoM = text.match(/Depo(?:\s+Adı)?\s*:\s*([^\n]+?)(?=\s{2,}|İstif|Ağaç|Emval|$)/i);
+    const agacM = text.match(/Ağaç\s+Türü\s*:\s*([^\n]+?)(?=\s{2,}|Emval|Sınıf|İstif|$)/i);
+    const emvalM = text.match(/Emval\s+Türü\s*:\s*([^\n]+?)(?=\s{2,}|Sınıf|Boy|İstif|$)/i);
     const totM = text.match(/GENEL\s+TOPLAM\s+(\d+)\s+(\d+[.,]\d+)/i);
+
     return {
-      date: dateM ? dateM[1] : null,
+      date: dateM ? dateM[1].trim() : null,
+      depo: depoM ? depoM[1].trim() : null,
+      agac: agacM ? agacM[1].trim() : null,
+      emval: emvalM ? emvalM[1].trim() : null,
       totals: totM ? { adet: parseInt(totM[1], 10), hacim: num(totM[2]) } : null
     };
   }
 
-  // PDF'in "GENEL TOPLAM" satırı ile okunan kayıtları karşılaştır
   function checkTotals(res) {
     const adetSum = res.records.reduce((s, r) => s + r.adet, 0);
     const hacimSum = Math.round(res.records.reduce((s, r) => s + r.hacim, 0) * 1000) / 1000;
     if (!res.totals) return { status: 'missing', adetSum, hacimSum };
-    // her satır 3 hanede yuvarlandığı için toplamda küçük fark normaldir
     const tol = Math.max(0.002, res.records.length * 0.0005);
     const ok = adetSum === res.totals.adet && Math.abs(hacimSum - res.totals.hacim) <= tol;
     return {
@@ -168,13 +168,24 @@
       const pageCount = pdf.numPages;
       const { lines, itemCount } = await extractLines(pdf);
       if (itemCount === 0) {
-        return { scanned: true, records: [], unparsed: [], pageCount, totals: null, date: null };
+        return { scanned: true, records: [], unparsed: [], pageCount, totals: null, meta: {} };
       }
       const { records, unparsed } = parseLines(lines);
       const head = parseHeader(lines);
-      return { scanned: false, records, unparsed, pageCount, totals: head.totals, date: head.date };
+      return {
+        scanned: false,
+        records,
+        unparsed,
+        pageCount,
+        totals: head.totals,
+        meta: {
+          date: head.date,
+          depo: head.depo,
+          agac: head.agac,
+          emval: head.emval
+        }
+      };
     } finally {
-      // binlerce PDF işlenirken belleği ve worker'ı serbest bırak
       try { await pdf.destroy(); } catch (e) { /* yoksay */ }
     }
   }
