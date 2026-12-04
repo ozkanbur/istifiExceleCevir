@@ -1,19 +1,6 @@
-// xlsx-builder.js (v2.3)
-// - Microsoft Excel 2016/2019/2021/365 tam OOXML şema uyumlu üretici
-// - 1. Sekme ("TUM_ISTIFLER"): Tüm PDF'lerin birleşik listesi + PNG Barkodlar
-// - Diğer Sekmeler: Sayfa adı A5 hücresindeki İstif No, Satır 1 başlığı PDF'teki "Cinsi - Nevi"
-
+// xlsx-builder.js (v2.4) — ExcelJS tabanlı tam uyumlu .xlsx ve PNG barkod üretici
 (function (root) {
   'use strict';
-
-  function xmlEsc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
-  }
 
   function makeSheetName(rawName, usedNames) {
     let base = String(rawName || 'Istif')
@@ -34,12 +21,11 @@
     return candidate;
   }
 
-  function createBarcodeGenerator() {
+  function createBarcodeManager(workbook) {
     const cache = new Map();
-    const mediaList = [];
     const canvas = document.createElement('canvas');
 
-    function getOrCreate(code) {
+    function getImageId(code) {
       const clean = String(code || '').trim();
       if (!clean) return null;
       if (cache.has(clean)) return cache.get(clean);
@@ -48,265 +34,56 @@
         format: 'CODE128',
         displayValue: false,
         width: 2,
-        height: 50,
+        height: 48,
         margin: 4,
         background: '#ffffff',
         lineColor: '#000000'
       });
 
-      const dataUrl = canvas.toDataURL('image/png');
-      const b64 = dataUrl.split(',')[1];
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-
-      const mediaIndex = mediaList.length + 1;
-      const entry = { index: mediaIndex, bytes };
-      mediaList.push(entry);
-      cache.set(clean, entry);
-      return entry;
+      const base64 = canvas.toDataURL('image/png');
+      const imageId = workbook.addImage({
+        base64: base64,
+        extension: 'png'
+      });
+      cache.set(clean, imageId);
+      return imageId;
     }
 
-    return { getOrCreate, mediaList };
+    return {
+      getImageId,
+      get count() { return cache.size; }
+    };
   }
 
-  function buildStylesXml() {
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <numFmts count="3">
-    <numFmt numFmtId="164" formatCode="#,##0"/>
-    <numFmt numFmtId="165" formatCode="0.00"/>
-    <numFmt numFmtId="166" formatCode="0.000"/>
-  </numFmts>
-  <fonts count="4">
-    <font><sz val="11"/><color rgb="FF1F2A24"/><name val="Calibri"/><family val="2"/></font>
-    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>
-    <font><b/><sz val="11"/><color rgb="FF1C332A"/><name val="Calibri"/><family val="2"/></font>
-    <font><b/><sz val="11"/><color rgb="FF1F2A24"/><name val="Calibri"/><family val="2"/></font>
-  </fonts>
-  <fills count="6">
-    <fill><patternFill patternType="none"/></fill>
-    <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF2C4A3B"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFEDE7D5"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFE4ECE6"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF7F4EB"/><bgColor indexed="64"/></patternFill></fill>
-  </fills>
-  <borders count="3">
-    <border><left/><right/><top/><bottom/><diagonal/></border>
-    <border>
-      <left style="thin"><color rgb="FFD0C8B6"/></left>
-      <right style="thin"><color rgb="FFD0C8B6"/></right>
-      <top style="thin"><color rgb="FFD0C8B6"/></top>
-      <bottom style="thin"><color rgb="FFD0C8B6"/></bottom>
-      <diagonal/>
-    </border>
-    <border>
-      <left style="thin"><color rgb="FF2C4A3B"/></left>
-      <right style="thin"><color rgb="FF2C4A3B"/></right>
-      <top style="medium"><color rgb="FF2C4A3B"/></top>
-      <bottom style="double"><color rgb="FF2C4A3B"/></bottom>
-      <diagonal/>
-    </border>
-  </borders>
-  <cellStyleXfs count="1">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
-  </cellStyleXfs>
-  <cellXfs count="13">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
-    <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="3" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="164" fontId="3" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="166" fontId="3" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="2" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>
-  </cellXfs>
-  <cellStyles count="1">
-    <cellStyle name="Normal" xfId="0" builtinId="0"/>
-  </cellStyles>
-  <dxfs count="0"/>
-</styleSheet>`;
-  }
+  const thinBorder = {
+    top: { style: 'thin', color: { argb: 'FFD0C8B6' } },
+    left: { style: 'thin', color: { argb: 'FFD0C8B6' } },
+    bottom: { style: 'thin', color: { argb: 'FFD0C8B6' } },
+    right: { style: 'thin', color: { argb: 'FFD0C8B6' } }
+  };
 
-  function buildDrawingXml(anchors) {
-    const items = anchors.map((a, idx) => `
-  <xdr:oneCellAnchor>
-    <xdr:from>
-      <xdr:col>${a.col}</xdr:col>
-      <xdr:colOff>57150</xdr:colOff>
-      <xdr:row>${a.row}</xdr:row>
-      <xdr:rowOff>38100</xdr:rowOff>
-    </xdr:from>
-    <xdr:ext cx="1981200" cy="495300"/>
-    <xdr:pic>
-      <xdr:nvPicPr>
-        <xdr:cNvPr id="${idx + 2}" name="Barkod_${idx + 1}"/>
-        <xdr:cNvPicPr>
-          <a:picLocks noChangeAspect="1"/>
-        </xdr:cNvPicPr>
-      </xdr:nvPicPr>
-      <xdr:blipFill>
-        <a:blip r:embed="${a.rId}"/>
-        <a:stretch>
-          <a:fillRect/>
-        </a:stretch>
-      </xdr:blipFill>
-      <xdr:spPr>
-        <a:xfrm>
-          <a:off x="0" y="0"/>
-          <a:ext cx="1981200" cy="495300"/>
-        </a:xfrm>
-        <a:prstGeom prst="rect">
-          <a:avLst/>
-        </a:prstGeom>
-      </xdr:spPr>
-    </xdr:pic>
-    <xdr:clientData/>
-  </xdr:oneCellAnchor>`).join('');
+  const totalBorder = {
+    top: { style: 'medium', color: { argb: 'FF2C4A3B' } },
+    left: { style: 'thin', color: { argb: 'FF2C4A3B' } },
+    bottom: { style: 'double', color: { argb: 'FF2C4A3B' } },
+    right: { style: 'thin', color: { argb: 'FF2C4A3B' } }
+  };
 
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
-          xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-          xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${items}
-</xdr:wsDr>`;
-  }
-
-  function buildDrawingRelsXml(relEntries) {
-    const rels = relEntries.map(r =>
-      `<Relationship Id="${r.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${r.mediaIndex}.png"/>`
-    ).join('');
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`;
-  }
-
-  function buildSingleIstifSheetXml(item, barcodeGen, hasDrawing) {
-    const records = item.records;
-    const meta = item.meta || {};
-    const toplamAdet = records.reduce((s, r) => s + r.adet, 0);
-    const toplamHacim = Math.round(records.reduce((s, r) => s + r.hacim, 0) * 1000) / 1000;
-    const bannerTitle = meta.cinsiNevi || item.fileName.replace(/\.pdf$/i, '');
-
-    const anchors = [];
-    const mediaRelMap = new Map();
-    const relEntries = [];
-
-    function registerBarcode(barkod, row0Based, col0Based) {
-      const m = barcodeGen.getOrCreate(barkod);
-      if (!m) return;
-      let rId = mediaRelMap.get(m.index);
-      if (!rId) {
-        rId = 'rId' + (relEntries.length + 1);
-        mediaRelMap.set(m.index, rId);
-        relEntries.push({ rId, mediaIndex: m.index });
-      }
-      anchors.push({ rId, col: col0Based, row: row0Based });
-    }
-
-    let rowsXml = '';
-    rowsXml += `<row r="1" ht="30" customHeight="1">
-      <c r="A1" s="1" t="inlineStr"><is><t>${xmlEsc(bannerTitle)}</t></is></c>
-      <c r="B1" s="1"/><c r="C1" s="1"/><c r="D1" s="1"/><c r="E1" s="1"/><c r="F1" s="1"/><c r="G1" s="1"/>
-    </row>`;
-
-    rowsXml += `<row r="2" ht="22" customHeight="1">
-      <c r="A2" s="11" t="inlineStr"><is><t>İstif Tarihi:</t></is></c>
-      <c r="B2" s="12" t="inlineStr"><is><t>${xmlEsc(meta.date || '-')}</t></is></c>
-      <c r="C2" s="0"/>
-      <c r="D2" s="0"/>
-      <c r="E2" s="11" t="inlineStr"><is><t>Toplam Adet:</t></is></c>
-      <c r="F2" s="9"><v>${toplamAdet}</v></c>
-      <c r="G2" s="10"><v>${toplamHacim}</v></c>
-    </row>`;
-
-    rowsXml += `<row r="3" ht="8" customHeight="1"/>`;
-
-    rowsXml += `<row r="4" ht="26" customHeight="1">
-      <c r="A4" s="2" t="inlineStr"><is><t>İstif No</t></is></c>
-      <c r="B4" s="2" t="inlineStr"><is><t>Barkod No</t></is></c>
-      <c r="C4" s="2" t="inlineStr"><is><t>Çap (cm)</t></is></c>
-      <c r="D4" s="2" t="inlineStr"><is><t>Boy (m)</t></is></c>
-      <c r="E4" s="2" t="inlineStr"><is><t>Adet</t></is></c>
-      <c r="F4" s="2" t="inlineStr"><is><t>Hacim (m³)</t></is></c>
-      <c r="G4" s="2" t="inlineStr"><is><t>Barkod Görseli</t></is></c>
-    </row>`;
-
-    const startRow = 5;
-    records.forEach((rec, i) => {
-      const r = startRow + i;
-      registerBarcode(rec.barkod, r - 1, 6);
-      rowsXml += `<row r="${r}" ht="46" customHeight="1">
-        <c r="A${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.istifNo)}</t></is></c>
-        <c r="B${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.barkod)}</t></is></c>
-        <c r="C${r}" s="4"><v>${rec.cap}</v></c>
-        <c r="D${r}" s="5"><v>${rec.boy}</v></c>
-        <c r="E${r}" s="4"><v>${rec.adet}</v></c>
-        <c r="F${r}" s="6"><v>${rec.hacim}</v></c>
-        <c r="G${r}" s="7"/>
-      </row>`;
+  function addMasterSummarySheet(workbook, sheetName, allItems, barcodeMgr) {
+    const ws = workbook.addWorksheet(sheetName, {
+      views: [{ state: 'frozen', ySplit: 2 }]
     });
 
-    const endDataRow = startRow + records.length - 1;
-    const totalRow = endDataRow + 1;
-    rowsXml += `<row r="${totalRow}" ht="26" customHeight="1">
-      <c r="A${totalRow}" s="8" t="inlineStr"><is><t>GENEL TOPLAM</t></is></c>
-      <c r="B${totalRow}" s="8" t="inlineStr"><is><t>${records.length} Satır</t></is></c>
-      <c r="C${totalRow}" s="8"/>
-      <c r="D${totalRow}" s="8"/>
-      <c r="E${totalRow}" s="9"><f>SUM(E${startRow}:E${endDataRow})</f><v>${toplamAdet}</v></c>
-      <c r="F${totalRow}" s="10"><f>SUM(F${startRow}:F${endDataRow})</f><v>${toplamHacim}</v></c>
-      <c r="G${totalRow}" s="8"/>
-    </row>`;
-
-    const drawingTag = (hasDrawing && anchors.length) ? `<drawing r:id="rId1"/>` : '';
-
-    const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-           xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <dimension ref="A1:G${totalRow}"/>
-  <sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
-  <sheetFormatPr defaultRowHeight="20"/>
-  <cols>
-    <col min="1" max="1" width="15" customWidth="1"/>
-    <col min="2" max="2" width="18" customWidth="1"/>
-    <col min="3" max="3" width="12" customWidth="1"/>
-    <col min="4" max="4" width="12" customWidth="1"/>
-    <col min="5" max="5" width="12" customWidth="1"/>
-    <col min="6" max="6" width="15" customWidth="1"/>
-    <col min="7" max="7" width="32" customWidth="1"/>
-  </cols>
-  <sheetData>${rowsXml}</sheetData>
-  <mergeCells count="1">
-    <mergeCell ref="A1:G1"/>
-  </mergeCells>
-  <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
-  ${drawingTag}
-</worksheet>`;
-
-    return { xml, anchors, relEntries };
-  }
-
-  function buildMasterSummarySheetXml(allItems, barcodeGen) {
-    const anchors = [];
-    const mediaRelMap = new Map();
-    const relEntries = [];
-
-    function registerBarcode(barkod, row0Based, col0Based) {
-      const m = barcodeGen.getOrCreate(barkod);
-      if (!m) return;
-      let rId = mediaRelMap.get(m.index);
-      if (!rId) {
-        rId = 'rId' + (relEntries.length + 1);
-        mediaRelMap.set(m.index, rId);
-        relEntries.push({ rId, mediaIndex: m.index });
-      }
-      anchors.push({ rId, col: col0Based, row: row0Based });
-    }
+    ws.columns = [
+      { width: 28 },
+      { width: 15 },
+      { width: 18 },
+      { width: 12 },
+      { width: 12 },
+      { width: 12 },
+      { width: 15 },
+      { width: 32 }
+    ];
 
     let totalRows = 0;
     let totalAdet = 0;
@@ -320,126 +97,274 @@
     });
     totalHacim = Math.round(totalHacim * 1000) / 1000;
 
-    let rowsXml = '';
-    rowsXml += `<row r="1" ht="30" customHeight="1">
-      <c r="A1" s="1" t="inlineStr"><is><t>TÜM İSTİFLER BİRLEŞİK LİSTE (${allItems.length} İstif · ${totalRows} Satır)</t></is></c>
-      <c r="B1" s="1"/><c r="C1" s="1"/><c r="D1" s="1"/><c r="E1" s="1"/><c r="F1" s="1"/><c r="G1" s="1"/><c r="H1" s="1"/>
-    </row>`;
+    // Satır 1: Başlık
+    const r1 = ws.getRow(1);
+    r1.height = 30;
+    ws.mergeCells('A1:H1');
+    const cA1 = ws.getCell('A1');
+    cA1.value = `TÜM İSTİFLER BİRLEŞİK LİSTE (${allItems.length} İstif · ${totalRows} Satır)`;
+    cA1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    cA1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2C4A3B' } };
+    cA1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
 
-    rowsXml += `<row r="2" ht="26" customHeight="1">
-      <c r="A2" s="2" t="inlineStr"><is><t>Cinsi - Nevi</t></is></c>
-      <c r="B2" s="2" t="inlineStr"><is><t>İstif No</t></is></c>
-      <c r="C2" s="2" t="inlineStr"><is><t>Barkod No</t></is></c>
-      <c r="D2" s="2" t="inlineStr"><is><t>Çap (cm)</t></is></c>
-      <c r="E2" s="2" t="inlineStr"><is><t>Boy (m)</t></is></c>
-      <c r="F2" s="2" t="inlineStr"><is><t>Adet</t></is></c>
-      <c r="G2" s="2" t="inlineStr"><is><t>Hacim (m³)</t></is></c>
-      <c r="H2" s="2" t="inlineStr"><is><t>Barkod Görseli</t></is></c>
-    </row>`;
+    // Satır 2: Tablo Başlıkları
+    const headers = ['Cinsi - Nevi', 'İstif No', 'Barkod No', 'Çap (cm)', 'Boy (m)', 'Adet', 'Hacim (m³)', 'Barkod Görseli'];
+    const r2 = ws.getRow(2);
+    r2.height = 26;
+    headers.forEach((h, i) => {
+      const cell = r2.getCell(i + 1);
+      cell.value = h;
+      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1C332A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE7D5' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      cell.border = thinBorder;
+    });
 
-    let r = 3;
-    const startRow = 3;
+    // Veri satırları
+    let rowIdx = 3;
+    const startDataRow = 3;
     allItems.forEach(item => {
       const cinsiLabel = (item.meta && item.meta.cinsiNevi) || item.fileName.replace(/\.pdf$/i, '');
       item.records.forEach(rec => {
-        registerBarcode(rec.barkod, r - 1, 7);
-        rowsXml += `<row r="${r}" ht="46" customHeight="1">
-          <c r="A${r}" s="12" t="inlineStr"><is><t>${xmlEsc(cinsiLabel)}</t></is></c>
-          <c r="B${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.istifNo)}</t></is></c>
-          <c r="C${r}" s="3" t="inlineStr"><is><t>${xmlEsc(rec.barkod)}</t></is></c>
-          <c r="D${r}" s="4"><v>${rec.cap}</v></c>
-          <c r="E${r}" s="5"><v>${rec.boy}</v></c>
-          <c r="F${r}" s="4"><v>${rec.adet}</v></c>
-          <c r="G${r}" s="6"><v>${rec.hacim}</v></c>
-          <c r="H${r}" s="7"/>
-        </row>`;
-        r++;
+        const row = ws.getRow(rowIdx);
+        row.height = 46;
+
+        row.getCell(1).value = cinsiLabel;
+        row.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+        row.getCell(2).value = rec.istifNo;
+        row.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+
+        row.getCell(3).value = rec.barkod;
+        row.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
+
+        row.getCell(4).value = rec.cap;
+        row.getCell(4).numFmt = '#,##0';
+        row.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' };
+
+        row.getCell(5).value = rec.boy;
+        row.getCell(5).numFmt = '0.00';
+        row.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' };
+
+        row.getCell(6).value = rec.adet;
+        row.getCell(6).numFmt = '#,##0';
+        row.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' };
+
+        row.getCell(7).value = rec.hacim;
+        row.getCell(7).numFmt = '0.000';
+        row.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' };
+
+        for (let col = 1; col <= 8; col++) {
+          const cell = row.getCell(col);
+          cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF1F2A24' } };
+          cell.border = thinBorder;
+        }
+
+        const imgId = barcodeMgr.getImageId(rec.barkod);
+        if (imgId !== null) {
+          ws.addImage(imgId, {
+            tl: { col: 7.05, row: rowIdx - 1 + 0.1 },
+            ext: { width: 195, height: 48 }
+          });
+        }
+
+        rowIdx++;
       });
     });
 
-    const endDataRow = r - 1;
-    const totalRow = r;
-    rowsXml += `<row r="${totalRow}" ht="26" customHeight="1">
-      <c r="A${totalRow}" s="8" t="inlineStr"><is><t>GENEL TOPLAM</t></is></c>
-      <c r="B${totalRow}" s="8" t="inlineStr"><is><t>${allItems.length} İstif</t></is></c>
-      <c r="C${totalRow}" s="8" t="inlineStr"><is><t>${totalRows} Satır</t></is></c>
-      <c r="D${totalRow}" s="8"/>
-      <c r="E${totalRow}" s="8"/>
-      <c r="F${totalRow}" s="9"><f>SUM(F${startRow}:F${endDataRow})</f><v>${totalAdet}</v></c>
-      <c r="G${totalRow}" s="10"><f>SUM(G${startRow}:G${endDataRow})</f><v>${totalHacim}</v></c>
-      <c r="H${totalRow}" s="8"/>
-    </row>`;
+    const endDataRow = rowIdx - 1;
+    if (endDataRow >= startDataRow) {
+      ws.autoFilter = `A2:G${endDataRow}`;
+    }
 
-    const drawingTag = anchors.length ? `<drawing r:id="rId1"/>` : '';
+    // Genel Toplam Satırı
+    const totRow = ws.getRow(rowIdx);
+    totRow.height = 26;
+    totRow.getCell(1).value = 'GENEL TOPLAM';
+    totRow.getCell(2).value = `${allItems.length} İstif`;
+    totRow.getCell(3).value = `${totalRows} Satır`;
+    totRow.getCell(6).value = { formula: `SUM(F${startDataRow}:F${endDataRow})`, result: totalAdet };
+    totRow.getCell(6).numFmt = '#,##0';
+    totRow.getCell(7).value = { formula: `SUM(G${startDataRow}:G${endDataRow})`, result: totalHacim };
+    totRow.getCell(7).numFmt = '0.000';
 
-    // Şema sırası KESİN DÜZELTME: mergeCells -> autoFilter -> pageMargins -> drawing
-    const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-           xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <dimension ref="A1:H${totalRow}"/>
-  <sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
-  <sheetFormatPr defaultRowHeight="20"/>
-  <cols>
-    <col min="1" max="1" width="28" customWidth="1"/>
-    <col min="2" max="2" width="15" customWidth="1"/>
-    <col min="3" max="3" width="18" customWidth="1"/>
-    <col min="4" max="4" width="12" customWidth="1"/>
-    <col min="5" max="5" width="12" customWidth="1"/>
-    <col min="6" max="6" width="12" customWidth="1"/>
-    <col min="7" max="7" width="15" customWidth="1"/>
-    <col min="8" max="8" width="32" customWidth="1"/>
-  </cols>
-  <sheetData>${rowsXml}</sheetData>
-  <mergeCells count="1">
-    <mergeCell ref="A1:H1"/>
-  </mergeCells>
-  <autoFilter ref="A2:G${endDataRow}"/>
-  <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
-  ${drawingTag}
-</worksheet>`;
+    for (let col = 1; col <= 8; col++) {
+      const cell = totRow.getCell(col);
+      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1F2A24' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE4ECE6' } };
+      cell.border = totalBorder;
+      cell.alignment = { vertical: 'middle', horizontal: col >= 6 ? 'right' : 'center' };
+    }
+  }
 
-    return { xml, anchors, relEntries };
+  function addSingleIstifSheet(workbook, sheetName, item, barcodeMgr) {
+    const ws = workbook.addWorksheet(sheetName, {
+      views: [{ state: 'frozen', ySplit: 4 }]
+    });
+
+    ws.columns = [
+      { width: 15 },
+      { width: 18 },
+      { width: 12 },
+      { width: 12 },
+      { width: 12 },
+      { width: 15 },
+      { width: 32 }
+    ];
+
+    const records = item.records;
+    const meta = item.meta || {};
+    const toplamAdet = records.reduce((s, r) => s + r.adet, 0);
+    const toplamHacim = Math.round(records.reduce((s, r) => s + r.hacim, 0) * 1000) / 1000;
+    const bannerTitle = meta.cinsiNevi || item.fileName.replace(/\.pdf$/i, '');
+
+    // Satır 1: Birleştirilmiş "Cinsi - Nevi" Başlığı
+    const r1 = ws.getRow(1);
+    r1.height = 30;
+    ws.mergeCells('A1:G1');
+    const cA1 = ws.getCell('A1');
+    cA1.value = bannerTitle;
+    cA1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    cA1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2C4A3B' } };
+    cA1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+    // Satır 2: İstif Tarihi ve Toplamlar (C2 ve D2 boş bırakıldı)
+    const r2 = ws.getRow(2);
+    r2.height = 22;
+
+    r2.getCell(1).value = 'İstif Tarihi:';
+    r2.getCell(1).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1C332A' } };
+    r2.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7F4EB' } };
+    r2.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    r2.getCell(1).border = thinBorder;
+
+    r2.getCell(2).value = meta.date || '-';
+    r2.getCell(2).font = { name: 'Calibri', size: 11, color: { argb: 'FF1F2A24' } };
+    r2.getCell(2).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    r2.getCell(2).border = thinBorder;
+
+    r2.getCell(5).value = 'Toplam Adet:';
+    r2.getCell(5).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1C332A' } };
+    r2.getCell(5).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7F4EB' } };
+    r2.getCell(5).alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    r2.getCell(5).border = thinBorder;
+
+    r2.getCell(6).value = toplamAdet;
+    r2.getCell(6).numFmt = '#,##0';
+    r2.getCell(6).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1F2A24' } };
+    r2.getCell(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE4ECE6' } };
+    r2.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' };
+    r2.getCell(6).border = thinBorder;
+
+    r2.getCell(7).value = toplamHacim;
+    r2.getCell(7).numFmt = '0.000';
+    r2.getCell(7).font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1F2A24' } };
+    r2.getCell(7).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE4ECE6' } };
+    r2.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' };
+    r2.getCell(7).border = thinBorder;
+
+    // Satır 3: Boş ayırıcı
+    ws.getRow(3).height = 8;
+
+    // Satır 4: Tablo Başlıkları
+    const headers = ['İstif No', 'Barkod No', 'Çap (cm)', 'Boy (m)', 'Adet', 'Hacim (m³)', 'Barkod Görseli'];
+    const r4 = ws.getRow(4);
+    r4.height = 26;
+    headers.forEach((h, i) => {
+      const cell = r4.getCell(i + 1);
+      cell.value = h;
+      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1C332A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE7D5' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      cell.border = thinBorder;
+    });
+
+    // Satır 5+: Veri satırları (A5 ilk satırın İstif No değerini içerir)
+    let rowIdx = 5;
+    const startDataRow = 5;
+    records.forEach(rec => {
+      const row = ws.getRow(rowIdx);
+      row.height = 46;
+
+      row.getCell(1).value = rec.istifNo;
+      row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(2).value = rec.barkod;
+      row.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(3).value = rec.cap;
+      row.getCell(3).numFmt = '#,##0';
+      row.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      row.getCell(4).value = rec.boy;
+      row.getCell(4).numFmt = '0.00';
+      row.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      row.getCell(5).value = rec.adet;
+      row.getCell(5).numFmt = '#,##0';
+      row.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      row.getCell(6).value = rec.hacim;
+      row.getCell(6).numFmt = '0.000';
+      row.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      for (let col = 1; col <= 7; col++) {
+        const cell = row.getCell(col);
+        cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF1F2A24' } };
+        cell.border = thinBorder;
+      }
+
+      const imgId = barcodeMgr.getImageId(rec.barkod);
+      if (imgId !== null) {
+        ws.addImage(imgId, {
+          tl: { col: 6.05, row: rowIdx - 1 + 0.1 },
+          ext: { width: 195, height: 48 }
+        });
+      }
+
+      rowIdx++;
+    });
+
+    const endDataRow = rowIdx - 1;
+    const totRow = ws.getRow(rowIdx);
+    totRow.height = 26;
+    totRow.getCell(1).value = 'GENEL TOPLAM';
+    totRow.getCell(2).value = `${records.length} Satır`;
+    totRow.getCell(5).value = { formula: `SUM(E${startDataRow}:E${endDataRow})`, result: toplamAdet };
+    totRow.getCell(5).numFmt = '#,##0';
+    totRow.getCell(6).value = { formula: `SUM(F${startDataRow}:F${endDataRow})`, result: toplamHacim };
+    totRow.getCell(6).numFmt = '0.000';
+
+    for (let col = 1; col <= 7; col++) {
+      const cell = totRow.getCell(col);
+      cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1F2A24' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE4ECE6' } };
+      cell.border = totalBorder;
+      cell.alignment = { vertical: 'middle', horizontal: col >= 5 ? 'right' : 'center' };
+    }
   }
 
   async function buildUnifiedWorkbook(items, onProgress) {
-    if (typeof JSZip === 'undefined') throw new Error('JSZip kütüphanesi yüklenemedi.');
+    if (typeof ExcelJS === 'undefined') throw new Error('ExcelJS kütüphanesi yüklenemedi.');
     if (typeof JsBarcode === 'undefined') throw new Error('JsBarcode kütüphanesi yüklenemedi.');
 
-    const zip = new JSZip();
-    const barcodeGen = createBarcodeGenerator();
-    const usedSheetNames = new Set();
-    const sheetsMeta = [];
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'İstif Ebat Listesi Dönüştürücü';
+    workbook.created = new Date();
 
-    // 1. Sekme: Tüm PDF'lerin toplandığı birleşik sayfa
+    const barcodeMgr = createBarcodeManager(workbook);
+    const usedSheetNames = new Set();
+
+    // 1. Sekme: Tüm PDF'lerin birleşik listesi
     const masterSheetName = makeSheetName('TUM_ISTIFLER', usedSheetNames);
-    const masterData = buildMasterSummarySheetXml(items, barcodeGen);
-    sheetsMeta.push({ name: masterSheetName, sheetIndex: 1, hasDrawing: masterData.anchors.length > 0 });
-    zip.file('xl/worksheets/sheet1.xml', masterData.xml);
-    if (masterData.anchors.length > 0) {
-      zip.file('xl/worksheets/_rels/sheet1.xml.rels',
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`);
-      zip.file('xl/drawings/drawing1.xml', buildDrawingXml(masterData.anchors));
-      zip.file('xl/drawings/_rels/drawing1.xml.rels', buildDrawingRelsXml(masterData.relEntries));
-    }
+    addMasterSummarySheet(workbook, masterSheetName, items, barcodeMgr);
 
     // 2..N Sekmeler: Sayfa adı A5 hücresindeki İstif No değerinden alınır
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const sheetIndex = i + 2;
       const a5Value = (item.records[0] && item.records[0].istifNo) || item.fileName;
       const sheetName = makeSheetName(a5Value, usedSheetNames);
-      const sData = buildSingleIstifSheetXml(item, barcodeGen, true);
-      const hasDrw = sData.anchors.length > 0;
-
-      sheetsMeta.push({ name: sheetName, sheetIndex, hasDrawing: hasDrw });
-      zip.file(`xl/worksheets/sheet${sheetIndex}.xml`, sData.xml);
-
-      if (hasDrw) {
-        zip.file(`xl/worksheets/_rels/sheet${sheetIndex}.xml.rels`,
-          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${sheetIndex}.xml"/></Relationships>`);
-        zip.file(`xl/drawings/drawing${sheetIndex}.xml`, buildDrawingXml(sData.anchors));
-        zip.file(`xl/drawings/_rels/drawing${sheetIndex}.xml.rels`, buildDrawingRelsXml(sData.relEntries));
-      }
+      addSingleIstifSheet(workbook, sheetName, item, barcodeMgr);
 
       if (onProgress && i % 10 === 0) {
         onProgress(i + 1, items.length);
@@ -447,66 +372,15 @@
       }
     }
 
-    for (const m of barcodeGen.mediaList) {
-      zip.file(`xl/media/image${m.index}.png`, m.bytes, { binary: true });
-    }
-
-    const sheetOverrides = sheetsMeta.map(s =>
-      `<Override PartName="/xl/worksheets/sheet${s.sheetIndex}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
-    ).join('');
-    const drawingOverrides = sheetsMeta.filter(s => s.hasDrawing).map(s =>
-      `<Override PartName="/xl/drawings/drawing${s.sheetIndex}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`
-    ).join('');
-
-    zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Default Extension="png" ContentType="image/png"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  ${sheetOverrides}
-  ${drawingOverrides}
-</Types>`);
-
-    zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`);
-
-    const sheetsXml = sheetsMeta.map(s =>
-      `<sheet name="${xmlEsc(s.name)}" sheetId="${s.sheetIndex}" r:id="rId${s.sheetIndex}"/>`
-    ).join('');
-    zip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-          xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>${sheetsXml}</sheets>
-  <calcPr calcId="191029" fullCalcOnLoad="1"/>
-</workbook>`);
-
-    const wbRels = sheetsMeta.map(s =>
-      `<Relationship Id="rId${s.sheetIndex}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${s.sheetIndex}.xml"/>`
-    ).join('');
-    const styleRelId = `rId${sheetsMeta.length + 1}`;
-    zip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  ${wbRels}
-  <Relationship Id="${styleRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`);
-
-    zip.file('xl/styles.xml', buildStylesXml());
-
-    const blob = await zip.generateAsync({
-      type: 'blob',
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      compression: 'DEFLATE',
-      compressionOptions: { level: 6 }
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     });
 
     return {
       blob,
-      sheetCount: sheetsMeta.length,
-      uniqueBarcodes: barcodeGen.mediaList.length
+      sheetCount: workbook.worksheets.length,
+      uniqueBarcodes: barcodeMgr.count
     };
   }
 
